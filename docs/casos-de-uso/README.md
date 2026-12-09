@@ -1,8 +1,8 @@
 # Casos de Uso — dindin
 
-Casos de uso do **dindin** (aplicativo privado do casal com Open Finance via Meu Pluggy e lançamento manual rápido), separados em arquivos individuais para facilitar a leitura e o acompanhamento durante o desenvolvimento.
+Casos de uso do **dindin** (aplicativo open-source com Open Finance via Meu Pluggy e lançamento manual rápido), separados em arquivos individuais para facilitar a leitura e o acompanhamento durante o desenvolvimento.
 
-- **Ator principal:** Membro autorizado do casal (uso fechado de 2 contas no **Espaço do Casal**).
+- **Ator principal:** Usuário autenticado (sozinho ou com parceiro(a) no **Espaço do Casal**).
 
 | Código | Caso de Uso | Tela principal | Referências |
 | :--- | :--- | :--- | :--- |
@@ -17,5 +17,5 @@ Casos de uso do **dindin** (aplicativo privado do casal com Open Finance via Meu
 | **UC-09** | [Alternar o mês visualizado](./uc-09-alternar-mes.md) | `02 · Painel do Mês` | HU-15 |
 | **UC-10** | [Personalizar tema e sabor do mascote](./uc-10-personalizar-tema-e-sabor.md) | Preferências / Tema | HU-04, HU-16 |
 | **UC-11** | [Gerenciar lançamentos fixos e destrinchar fatura do cartão](./uc-11-lancamentos-fixos-e-fatura-cartao.md) | `03 · Lançar Gasto` / `04 · Ganho & Fechamento` | HU-17, HU-18 |
-| **UC-12** | [Acessar modo privado e alternar Visão de Casal](./uc-12-modo-privado-e-visao-casal.md) | `01 · Página Inicial` / `05 · Login` / `02 · Painel do Mês` | ADR-0003 |
+| **UC-12** | [Acessar o app e alternar Visão de Casal](./uc-12-modo-privado-e-visao-casal.md) | `01 · Página Inicial` / `05 · Login` / `02 · Painel do Mês` | ADR-0003, ADR-0004 |
 | **UC-13** | [Conectar bancos e sincronizar transações via Meu Pluggy](./uc-13-conectar-e-sincronizar-meu-pluggy.md) | `04 · Ganho & Fechamento` (Conexões Open Finance) | ADR-0003 |

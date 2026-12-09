@@ -53,7 +53,7 @@ A experiência demonstrativa com dados fictícios de uma **Competência** ilustr
 _Avoid_: Conta teste, sandbox, dados mockados
 
 **Espaço do Casal (Household)**:
-O espaço compartilhado privado (restrito às 2 contas autorizadas do casal) que agrupa lançamentos, categorias, cartões, conexões Open Finance e regras de categorização no Postgres sob isolamento RLS (`same_household`).
+O espaço de dados de um usuário — ou de um casal, quando um convida o outro (até 2 membros) — que agrupa lançamentos, categorias, cartões, conexões Open Finance e regras de categorização no Postgres sob isolamento RLS (`same_household`).
 _Avoid_: Organização multi-tenant, família aberta, conta conjunta bancária
 
 **Escopo de Visualização (`Casal | Meu | Parceiro(a)`)**:

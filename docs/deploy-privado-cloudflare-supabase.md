@@ -1,6 +1,6 @@
 # Guia de Deploy Privado — Cloudflare Workers + Supabase + Meu Pluggy
 
-Passo a passo prático para publicar o **dindin** como aplicativo **privado do casal** (restrito a 2 contas autorizadas) com sincronização automática de contas e cartões via **Meu Pluggy (`meu.pluggy.ai`)**.
+Passo a passo prático para publicar o **dindin** na sua própria instância (self-hosting), aberta a cadastro ou fechada no **modo privado opcional**, com sincronização automática de contas e cartões via **Meu Pluggy (`meu.pluggy.ai`)**.
 
 ---
 
@@ -13,7 +13,9 @@ Passo a passo prático para publicar o **dindin** como aplicativo **privado do c
 
 ---
 
-## Passo 1 · Criar as 2 contas no Supabase Auth e fechar cadastros públicos
+## Passo 1 · (Opcional, modo privado) Criar as contas no Supabase Auth e fechar cadastros públicos
+
+> Pule este passo se quiser a instância aberta a cadastro: deixe *Allow new users to sign up* ligado, `VITE_ALLOW_SIGNUP=true` e `ALLOWED_EMAILS` vazio.
 
 1. Acesse o painel do seu projeto no **Supabase** → **Authentication → Users**.
 2. Clique em **Add user → Create new user** para criar manualmente as **2 contas autorizadas do casal** (ou garanta que apenas esses 2 e-mails existam em *Users*).
@@ -54,7 +56,7 @@ Referência do que informar em cada secret:
 | `SUPABASE_URL` | URL do projeto Supabase (ex.: `https://seu-projeto.supabase.co`) |
 | `SUPABASE_ANON_KEY` | Chave pública `anon` do Supabase |
 | `SUPABASE_SERVICE_ROLE_KEY` | Chave privada `service_role` do Supabase (usada apenas no servidor para webhook/cron) |
-| `ALLOWED_EMAILS` | Os 2 e-mails autorizados separados por vírgula (ex.: `voce@exemplo.com,parceiro@exemplo.com`) |
+| `ALLOWED_EMAILS` | *(Opcional, modo privado)* E-mails autorizados separados por vírgula; deixe sem definir para cadastro aberto (ex.: `voce@exemplo.com,parceiro@exemplo.com`) |
 | `PLUGGY_ENCRYPTION_KEY` | Chave Base64 de 32 bytes gerada com `openssl rand -base64 32` |
 | `PLUGGY_WEBHOOK_SECRET` | Segredo forte compartilhado para validar o header `X-Pluggy-Signature` |
 
