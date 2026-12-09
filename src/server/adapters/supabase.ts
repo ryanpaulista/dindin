@@ -1740,7 +1740,10 @@ export class SupabaseStorageAdapter implements StorageAdapter {
         status: input.status ?? "active",
         last_synced_at: input.lastSyncedAt ?? null,
         last_error: input.lastError ?? null,
-        bank_updated_at: input.bankUpdatedAt ?? null,
+        // Só envia quando há valor: mantém compatível com bancos sem a migration 0008.
+        ...(input.bankUpdatedAt
+          ? { bank_updated_at: input.bankUpdatedAt }
+          : {}),
       })
       .select("*")
       .single<PluggyConnectionRow>();

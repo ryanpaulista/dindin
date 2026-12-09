@@ -1117,7 +1117,8 @@ export async function refreshPluggyItems(params: {
           error instanceof PluggyAdapterError &&
           error.code === "PLUGGY_ITEM_UPDATE_NOT_ALLOWED"
         ) {
-          // Meu Pluggy: atualização só pela agenda automática; segue sem aviso.
+          // Esperado no Meu Pluggy (só atualiza pela agenda automática): não
+          // gera aviso. O erro sobe para o allSettled, que ignora falhas.
           throw error;
         }
         console.warn("[pluggy-refresh] falhou", {
@@ -1202,7 +1203,11 @@ export async function syncPluggyConnection(
         connection.pluggyItemId,
       );
       bankUpdatedAt = item.lastUpdatedAt ?? null;
-    } catch {
+    } catch (error) {
+      console.warn("[pluggy-sync] não foi possível ler o item", {
+        connectionId,
+        error: error instanceof Error ? error.message : String(error),
+      });
       bankUpdatedAt = undefined;
     }
 

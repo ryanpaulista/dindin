@@ -377,6 +377,16 @@ function formatBankUpdatedAt(isoString: string | null): string | null {
   return `Banco atualizado em ${formatShortDateTime(date, isoString)}`;
 }
 
+function BankUpdatedAtLine({ isoString }: { isoString: string | null }) {
+  const text = formatBankUpdatedAt(isoString);
+  if (!text) {
+    return null;
+  }
+  return (
+    <p className="mt-0.5 text-[11px] font-medium text-ink-muted">{text}</p>
+  );
+}
+
 function formatSyncBannerMessage(result: PluggySyncResponse): {
   text: string;
   isError: boolean;
@@ -669,11 +679,7 @@ export function OpenFinanceManager({
                       <p className="mt-0.5 text-[11px] font-medium text-ink-muted">
                         {formatSyncTimestamp(conn.lastSyncedAt)}
                       </p>
-                      {formatBankUpdatedAt(conn.bankUpdatedAt) && (
-                        <p className="mt-0.5 text-[11px] font-medium text-ink-muted">
-                          {formatBankUpdatedAt(conn.bankUpdatedAt)}
-                        </p>
-                      )}
+                      <BankUpdatedAtLine isoString={conn.bankUpdatedAt} />
                     </div>
                   </div>
 
