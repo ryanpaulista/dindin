@@ -94,7 +94,7 @@ export function PreferencesSheet({
       role="dialog"
       aria-modal="true"
       aria-label="Preferências e conta"
-      className="absolute inset-0 z-20 flex flex-col justify-end bg-ink/35"
+      className="dindin-sheet-overlay absolute inset-0 z-20 flex flex-col justify-end bg-ink/35"
     >
       <div className="dindin-safe-bottom-sheet max-h-[88%] overflow-y-auto rounded-t-[30px] border-t border-border bg-surface px-6 pt-5">
         {/* Cabeçalho com prévia ao vivo do Dindin Bot + conta */}

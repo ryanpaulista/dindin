@@ -379,7 +379,7 @@ export function AuthScreen({
     isSignup || isPasswordResetMode ? "login" : "signup";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <div className="dindin-split-screen flex min-h-0 flex-1 flex-col overflow-y-auto">
       {/* Barra superior minimalista: voltar + alternância oposta */}
       <header className="flex items-center justify-between px-[22px] pt-6 pb-2">
         <button
@@ -410,7 +410,7 @@ export function AuthScreen({
           size={isSignup || isPasswordResetMode ? "compact" : "auth"}
         />
 
-        <h1 className="mt-3.5 font-display text-[26px] font-extrabold leading-[1.08] tracking-[-0.03em] text-ink">
+        <h1 className="mt-3.5 font-display text-[26px] font-extrabold md:text-4xl leading-[1.08] tracking-[-0.03em] text-ink">
           {isPasswordResetMode
             ? "Definir nova senha"
             : isRecoveryOpen
@@ -452,7 +452,7 @@ export function AuthScreen({
       </section>
 
       {/* Bottom sheet ancorado (30px top radius, borda hairline única) */}
-      <section className="dindin-safe-bottom-sheet mt-auto rounded-t-[30px] border-t border-border bg-surface px-6 pt-[22px]">
+      <section className="dindin-split-card dindin-safe-bottom-sheet mt-auto rounded-t-[30px] border-t border-border bg-surface px-6 pt-[22px]">
         {isPasswordResetMode ? (
           passwordUpdated ? (
             <div className="flex flex-col gap-4">

@@ -470,7 +470,7 @@ export function ReservesSection({
           aria-label={
             modal.kind === "create" ? "Nova reserva" : "Editar reserva"
           }
-          className="fixed inset-0 z-40 flex flex-col justify-end bg-ink/40 sm:absolute"
+          className="dindin-sheet-overlay fixed inset-0 z-40 flex flex-col justify-end bg-ink/40 sm:absolute"
         >
           <div className="dindin-safe-bottom-sheet max-h-[88%] overflow-y-auto rounded-t-[30px] border-t border-border bg-surface px-6 pt-5">
             <div className="flex items-start justify-between gap-3">

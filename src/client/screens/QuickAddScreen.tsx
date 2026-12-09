@@ -213,11 +213,11 @@ export function QuickAddScreen({
 
   return (
     <div
-      className="dindin-safe-bottom-dock flex min-h-0 flex-1 flex-col px-[22px] pt-5"
+      className="dindin-safe-bottom-dock mx-auto flex w-full max-w-[900px] min-h-0 flex-1 flex-col px-[22px] pt-5 md:grid md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:grid-rows-[auto_auto_minmax(0,1fr)] md:gap-x-8 md:px-8 md:pt-8"
       onKeyDown={handleContainerKeyDown}
     >
       {/* Cabeçalho: Voltar + Chave segmentada Gasto | Ganho */}
-      <header className="flex shrink-0 items-center justify-between gap-3">
+      <header className="flex shrink-0 items-center justify-between gap-3 md:col-span-2">
         <button
           type="button"
           onClick={onBack}
@@ -264,7 +264,7 @@ export function QuickAddScreen({
       </header>
 
       {/* Valor monumental com Centavos Recede + cursor Limão + pílula ao vivo */}
-      <section className="mt-4 flex shrink-0 flex-col items-center pb-2">
+      <section className="mt-4 flex shrink-0 flex-col items-center pb-2 md:col-span-2 md:mb-6">
         <div className="flex items-center justify-center gap-1.5">
           <CurrencyDisplay
             cents={amountCents}
@@ -528,7 +528,7 @@ export function QuickAddScreen({
       </div>
 
       {/* Teclado numérico tátil + CTA fixados na base do shell 390×844 */}
-      <div className="shrink-0 pt-2.5">
+      <div className="shrink-0 pt-2.5 md:overflow-y-auto">
         <section
           role="group"
           aria-label="Teclado numérico"

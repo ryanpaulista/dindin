@@ -122,7 +122,7 @@ export function PluggyConnectionFormModal({
       role="dialog"
       aria-modal="true"
       aria-label="Conectar banco"
-      className="absolute inset-0 z-30 flex flex-col justify-end bg-ink/40"
+      className="dindin-sheet-overlay absolute inset-0 z-30 flex flex-col justify-end bg-ink/40"
     >
       <div className="dindin-safe-bottom-sheet max-h-[92%] overflow-y-auto rounded-t-[30px] border-t border-border bg-surface px-6 pt-5">
         <div className="flex items-center justify-between gap-2">
@@ -548,7 +548,7 @@ export function OpenFinanceManager({
       role="dialog"
       aria-modal="true"
       aria-label="Open Finance (Meu Pluggy)"
-      className="absolute inset-0 z-20 flex flex-col bg-ground"
+      className="dindin-manager absolute inset-0 z-20 flex flex-col bg-ground"
     >
       <header className="flex items-center justify-between px-[22px] pt-6 pb-3">
         <div>
@@ -900,7 +900,7 @@ export function OpenFinanceManager({
           role="dialog"
           aria-modal="true"
           aria-label={`Remover ${pendingDelete.connection.label}`}
-          className="absolute inset-0 z-30 flex flex-col justify-end bg-ink/40"
+          className="dindin-sheet-overlay absolute inset-0 z-30 flex flex-col justify-end bg-ink/40"
         >
           <div className="dindin-safe-bottom-sheet max-h-[85%] overflow-y-auto rounded-t-[30px] border-t border-border bg-surface px-6 pt-5">
             <div className="flex items-center justify-between">

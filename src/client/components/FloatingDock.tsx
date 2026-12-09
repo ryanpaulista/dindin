@@ -27,11 +27,11 @@ export function FloatingDock({
   onQuickAdd,
 }: FloatingDockProps) {
   return (
-    <div className="dindin-safe-bottom-dock shrink-0 px-[22px] pt-2">
-      <div className="flex items-center gap-[10px]">
+    <div className="dindin-dock dindin-safe-bottom-dock shrink-0 px-[22px] pt-2 lg:border-r lg:border-border lg:bg-surface lg:px-4 lg:pt-8">
+      <div className="flex items-center gap-[10px] lg:flex-col lg:items-stretch lg:gap-6">
         <nav
           aria-label="Navegação principal"
-          className="dindin-card-bordered flex h-[54px] flex-1 items-center rounded-full p-[5px]"
+          className="dindin-card-bordered flex h-[54px] flex-1 items-center rounded-full p-[5px] lg:h-auto lg:flex-col lg:items-stretch lg:gap-1 lg:rounded-none lg:p-0"
         >
           {DOCK_TABS.map(({ id, label, Icon }) => {
             const isActive = activeTab === id;
@@ -41,7 +41,7 @@ export function FloatingDock({
                 type="button"
                 onClick={() => onSelectTab(id)}
                 aria-current={isActive ? "page" : undefined}
-                className={`flex h-[42px] flex-1 items-center justify-center gap-1.5 rounded-full text-[12px] font-semibold transition-colors ${
+                className={`flex h-[42px] flex-1 items-center justify-center gap-1.5 rounded-full text-[12px] font-semibold transition-colors lg:flex-none lg:justify-start lg:gap-3 lg:rounded-xl lg:px-3 lg:text-sm ${
                   isActive
                     ? "bg-surface-frost text-ink"
                     : "text-ink-muted hover:text-ink"
@@ -58,9 +58,10 @@ export function FloatingDock({
           type="button"
           onClick={onQuickAdd}
           aria-label="Novo lançamento"
-          className="dindin-cta-primary inline-flex h-[54px] w-[54px] shrink-0 items-center justify-center rounded-full transition-opacity hover:opacity-95 active:scale-95"
+          className="dindin-cta-primary inline-flex h-[54px] w-[54px] shrink-0 items-center justify-center rounded-full transition-opacity hover:opacity-95 active:scale-95 lg:h-11 lg:w-full lg:gap-2 lg:rounded-xl lg:text-sm lg:font-semibold"
         >
-          <Plus className="h-[22px] w-[22px]" strokeWidth={2.4} />
+          <Plus className="h-[22px] w-[22px] lg:h-[18px] lg:w-[18px]" strokeWidth={2.4} />
+          <span className="hidden lg:inline">Novo lançamento</span>
         </button>
       </div>
     </div>

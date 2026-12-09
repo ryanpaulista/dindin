@@ -509,9 +509,9 @@ export function IncomeScreen({
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="dindin-dashboard flex min-h-0 flex-1 flex-col">
       {isDemo && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-frost px-4 py-2 text-[11px]">
+        <div className="dindin-demo-banner flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-frost px-4 py-2 text-[11px] lg:px-8 lg:text-xs">
           <div className="inline-flex items-center gap-1.5 font-semibold text-ink-muted">
             <Eye className="h-3.5 w-3.5" strokeWidth={2.2} />
             <span>Modo exemplo</span>
@@ -551,7 +551,7 @@ export function IncomeScreen({
       )}
 
       {/* Cabeçalho: mini Dindin Bot + wordmark + seletor < Competência > */}
-      <header className="flex items-center justify-between px-[22px] pt-6 pb-2">
+      <header className="mx-auto flex w-full max-w-[1240px] items-center justify-between px-[22px] pt-6 pb-2 lg:px-8 lg:pt-8 lg:pb-4">
         <button
           type="button"
           onClick={onOpenPreferences}
@@ -592,7 +592,7 @@ export function IncomeScreen({
         </div>
       </header>
 
-      <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-[22px] pt-2 pb-4">
+      <div className="dindin-dashboard-content flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-[22px] pt-2 pb-4">
         {partnerLabel && onChangeOwnerScope && (
           <OwnerScopeSelector
             ownerScope={ownerScope}
@@ -1400,7 +1400,7 @@ export function IncomeScreen({
       {/* Modal: Adicionar fonte de renda ou Editar lançamento (contido no AppShell) */}
       {modal.kind !== "closed" && (
         <div
-          className="absolute inset-0 z-30 flex flex-col justify-end bg-ink/40"
+          className="dindin-sheet-overlay absolute inset-0 z-30 flex flex-col justify-end bg-ink/40"
           onClick={closeModal}
         >
           <div

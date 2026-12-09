@@ -387,9 +387,9 @@ export function PanelScreen({
     ownerScope === "all" && Object.keys(memberLabels).length > 1;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="dindin-dashboard flex min-h-0 flex-1 flex-col">
       {isDemo && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-frost px-4 py-2 text-[11px]">
+        <div className="dindin-demo-banner flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-frost px-4 py-2 text-[11px] lg:px-8 lg:text-xs">
           <div className="inline-flex items-center gap-1.5 font-semibold text-ink-muted">
             <Eye className="h-3.5 w-3.5" strokeWidth={2.2} />
             <span>Modo exemplo</span>
@@ -429,7 +429,7 @@ export function PanelScreen({
       )}
 
       {/* Cabeçalho: mini Dindin Bot + wordmark + seletor < Competência > */}
-      <header className="flex items-center justify-between px-[22px] pt-6 pb-2">
+      <header className="mx-auto flex w-full max-w-[1240px] items-center justify-between px-[22px] pt-6 pb-2 lg:px-8 lg:pt-8 lg:pb-4">
         <button
           type="button"
           onClick={onOpenPreferences}
@@ -488,7 +488,7 @@ export function PanelScreen({
       </header>
 
       {/* Conteúdo principal do Painel */}
-      <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-[22px] pt-2 pb-4">
+      <div className="dindin-dashboard-content flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-[22px] pt-2 pb-4">
         {partnerLabel && onChangeOwnerScope && (
           <OwnerScopeSelector
             ownerScope={ownerScope}
@@ -530,7 +530,7 @@ export function PanelScreen({
         ) : summary ? (
           <>
             {/* Bloco de Sobra + Tubo de Sobra */}
-            <section>
+            <section className="lg:rounded-[22px] lg:border lg:border-border lg:bg-surface lg:p-5">
               <div className="flex items-center justify-between">
                 <span className="text-[12px] font-semibold text-ink-muted">
                   Sobra no fim do mês
@@ -603,7 +603,7 @@ export function PanelScreen({
             </section>
 
             {/* Poços Você ganha / Você gastou (Single-Elevation: superfície fosca sem borda) */}
-            <section className="grid grid-cols-2 gap-2.5">
+            <section className="grid grid-cols-2 gap-2.5 lg:grid-cols-1">
               <button
                 type="button"
                 onClick={onOpenIncome}
@@ -637,7 +637,7 @@ export function PanelScreen({
             </section>
 
             {/* Ranking de Gastos por categoria ou Estado Vazio acolhedor */}
-            <section>
+            <section className="min-w-0 lg:last:col-span-2">
               <div className="mb-2 flex items-center justify-between">
                 <h2 className="font-display text-[16px] font-bold tracking-[-0.02em] text-ink">
                   Gastos por categoria
@@ -1168,7 +1168,7 @@ export function PanelScreen({
             role="dialog"
             aria-modal="true"
             aria-label="Categorizar gasto"
-            className="absolute inset-0 z-30 flex flex-col justify-end bg-ink/40"
+            className="dindin-sheet-overlay absolute inset-0 z-30 flex flex-col justify-end bg-ink/40"
           >
             <div className="dindin-safe-bottom-sheet max-h-[88%] overflow-y-auto rounded-t-[30px] border-t border-border bg-surface px-6 pt-5">
               <div className="flex items-start justify-between gap-3">

@@ -64,7 +64,6 @@
   --dindin-ink-muted: #58667a;
   --dindin-ink-soft: #7c8a9d;
 
-  --dindin-device-shadow: 0 24px 60px rgba(17, 21, 28, 0.1);
   --dindin-emerald-mist: radial-gradient(
     circle at 50% 30%,
     rgba(31, 184, 116, 0.07) 0%,
@@ -112,7 +111,6 @@
   --dindin-ink-muted: #94a0b3;
   --dindin-ink-soft: #7d8ba0;
 
-  --dindin-device-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
   --dindin-emerald-mist: radial-gradient(
     circle at 50% 30%,
     rgba(44, 224, 139, 0.14) 0%,
@@ -159,14 +157,86 @@
   padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
 }
 
-/* Single-Elevation Rule: apenas a moldura externa do dispositivo recebe sombra ambiente */
-.dindin-device-frame {
-  box-shadow: none;
+@media (min-width: 768px) {
+  .dindin-split-screen {
+    display: grid;
+    width: min(100%, 1200px);
+    margin-inline: auto;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-rows: auto minmax(min-content, 1fr);
+    align-items: center;
+    gap: 1.5rem clamp(1.5rem, 5vw, 5rem);
+    padding: 0 clamp(1.5rem, 4vw, 3.5rem) 2rem;
+  }
+
+  .dindin-split-screen > header {
+    grid-column: 1 / -1;
+    padding-inline: 0;
+  }
+
+  .dindin-split-card {
+    margin-top: 0;
+    border: 1px solid var(--dindin-border);
+    border-radius: 1.5rem;
+    padding: 1.75rem;
+  }
+
+  .dindin-sheet-overlay {
+    align-items: center;
+    justify-content: center;
+    padding: 1.5rem;
+  }
+
+  .dindin-sheet-overlay > .dindin-safe-bottom-sheet {
+    width: min(100%, 36rem);
+    border: 1px solid var(--dindin-border);
+    border-radius: 1.5rem;
+  }
+
+  .dindin-manager > header,
+  .dindin-manager > div:not(.dindin-sheet-overlay) {
+    width: min(100%, 56rem);
+    margin-inline: auto;
+  }
 }
 
-@media (min-width: 640px) {
-  .dindin-device-frame {
-    box-shadow: var(--dindin-device-shadow);
+@media (min-width: 1024px) {
+  .dindin-dashboard {
+    display: grid;
+    grid-template-columns: 13rem minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+
+  .dindin-demo-banner {
+    grid-area: 1 / 2;
+  }
+
+  .dindin-dashboard > header {
+    grid-area: 2 / 2;
+  }
+
+  .dindin-dashboard > .dindin-dock {
+    grid-area: 1 / 1 / -1;
+  }
+
+  .dindin-dock nav.dindin-card-bordered {
+    border: 0;
+  }
+
+  .dindin-dashboard-content {
+    grid-area: 3 / 2;
+    display: grid;
+    width: min(100%, 1240px);
+    margin-inline: auto;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    align-content: start;
+    align-items: start;
+    gap: 1.5rem;
+    padding: 0.75rem 2rem 2rem;
+  }
+
+  .dindin-dashboard-content > :not(section) {
+    grid-column: 1 / -1;
   }
 }
 

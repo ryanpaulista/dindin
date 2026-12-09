@@ -123,7 +123,7 @@ export function CardFormModal({
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="absolute inset-0 z-30 flex flex-col justify-end bg-ink/40"
+      className="dindin-sheet-overlay absolute inset-0 z-30 flex flex-col justify-end bg-ink/40"
     >
       <div className="dindin-safe-bottom-sheet max-h-[90%] overflow-y-auto rounded-t-[30px] border-t border-border bg-surface px-6 pt-5">
         <div className="flex items-center justify-between">
@@ -346,7 +346,7 @@ export function CardsManager({
       role="dialog"
       aria-modal="true"
       aria-label="Gerenciar cartões"
-      className="absolute inset-0 z-20 flex flex-col bg-ground"
+      className="dindin-manager absolute inset-0 z-20 flex flex-col bg-ground"
     >
       <header className="flex items-center justify-between px-[22px] pt-6 pb-3">
         <div>
@@ -509,7 +509,7 @@ export function CardsManager({
           role="dialog"
           aria-modal="true"
           aria-label={`Excluir ${pendingDelete.card.name}`}
-          className="absolute inset-0 z-30 flex flex-col justify-end bg-ink/40"
+          className="dindin-sheet-overlay absolute inset-0 z-30 flex flex-col justify-end bg-ink/40"
         >
           <div className="dindin-safe-bottom-sheet max-h-[85%] overflow-y-auto rounded-t-[30px] border-t border-border bg-surface px-6 pt-5">
             <div className="flex items-center justify-between">

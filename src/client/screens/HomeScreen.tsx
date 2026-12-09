@@ -43,7 +43,7 @@ export function HomeScreen({
   const isDark = theme === "dark";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <div className="dindin-split-screen flex min-h-0 flex-1 flex-col overflow-y-auto">
       {/* Topo minimalista: wordmark minúsculo + alternância de tema + pílula Painel */}
       <header className="flex items-center justify-between px-[22px] pt-7 pb-2">
         <span className="font-display text-[22px] font-extrabold tracking-[-0.03em] text-ink">
@@ -78,11 +78,11 @@ export function HomeScreen({
       <section className="dindin-emerald-mist flex flex-1 flex-col items-center justify-center px-6 py-4 text-center">
         <DindinBot flavor={mascotFlavor} theme={theme} size="hero" />
 
-        <h1 className="mt-5 font-display text-[34px] font-extrabold leading-[1.05] tracking-[-0.035em] text-ink">
+        <h1 className="mt-5 font-display text-[34px] font-extrabold md:max-w-[11em] md:text-[clamp(2.5rem,5vw,4rem)] leading-[1.05] tracking-[-0.035em] text-ink">
           Seu dinheiro, leve como um dindin.
         </h1>
 
-        <p className="mt-2.5 max-w-[300px] text-[14px] leading-[1.45] text-ink-muted">
+        <p className="mt-2.5 max-w-[300px] text-[14px] leading-[1.45] text-ink-muted md:max-w-[340px] md:text-base">
           {privateMode
             ? "Nossos ganhos, gastos por categoria e sobra do mês em um olhar."
             : "Ganho mensal, gastos por categoria e sobra do mês em um olhar."}
@@ -90,7 +90,7 @@ export function HomeScreen({
       </section>
 
       {/* Painel inferior ancorado (Single-Elevation Rule: apenas hairline superior 1px) */}
-      <section className="dindin-safe-bottom-sheet rounded-t-[30px] border-t border-border bg-surface px-6 pt-[22px]">
+      <section className="dindin-split-card dindin-safe-bottom-sheet rounded-t-[30px] border-t border-border bg-surface px-6 pt-[22px]">
         <div className="mb-2.5 flex items-baseline justify-between">
           <span className="text-[12px] font-semibold text-ink-muted">
             Prévia · Dezembro
