@@ -1616,6 +1616,15 @@ export function App({
           onRetry={() => setTodayReloadKey((key) => key + 1)}
           onSelectTab={handleDockSelectTab}
           onQuickAdd={handleOpenQuickAdd}
+          categories={account.categories}
+          onReviewEntry={async (entryId, patch) => {
+            try {
+              await handleUpdateEntry(entryId, patch);
+            } finally {
+              // Recarrega Hoje mesmo se só o resumo do mês falhar após salvar.
+              setTodayReloadKey((key) => key + 1);
+            }
+          }}
         />
         {preferencesSheet}
       </AppShell>

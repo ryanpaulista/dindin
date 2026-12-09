@@ -226,4 +226,138 @@ describe("Hoje · GET /api/today (#27)", () => {
       "PIX ENVIADO PESSOA 1",
     ]);
   });
+
+  describe("revisão (#28)", () => {
+    async function seedPendingAndSync(h: ReturnType<typeof setupTodayHarness>) {
+      h.pluggyAdapter.seedTransactions("acc-ryan-bank", [
+        {
+          id: "tx-joao-1",
+          accountId: "acc-ryan-bank",
+          date: "2026-12-08T12:00:00.000Z",
+          description: "PIX ENVIADO JOAO SILVA",
+          amount: 150,
+          type: "DEBIT",
+        },
+        {
+          id: "tx-joao-2",
+          accountId: "acc-ryan-bank",
+          date: "2026-12-09T12:00:00.000Z",
+          description: "PIX ENVIADO JOAO SILVA",
+          amount: 150,
+          type: "DEBIT",
+        },
+        {
+          id: "tx-feira",
+          accountId: "acc-ryan-bank",
+          date: "2026-12-10T12:00:00.000Z",
+          description: "FEIRA DO BAIRRO",
+          amount: 40,
+          type: "DEBIT",
+        },
+        {
+          id: "tx-maria",
+          accountId: "acc-ryan-bank",
+          date: "2026-12-11T12:00:00.000Z",
+          description: "PIX RECEBIDO MARIA S",
+          amount: 800,
+          type: "CREDIT",
+        },
+      ]);
+      await h.connectAndSyncRyan();
+      const today = await h.getToday("token-ryan");
+      const byDesc = (d: string) => today.toReview.filter((e) => e.description === d);
+      return { today, byDesc };
+    }
+
+    it("Manter em Outros marca como revisado sem mudar a categoria", async () => {
+      const h = setupTodayHarness();
+      const { byDesc } = await seedPendingAndSync(h);
+      const feira = byDesc("FEIRA DO BAIRRO")[0]!;
+
+      const res = await h.request("token-ryan", `/entries/${feira.id}`, {
+        method: "PATCH",
+        body: { markReviewed: true },
+      });
+      expect(res.status).toBe(200);
+      const { entry } = (await res.json()) as { entry: { categoryId: string; reviewedAt: string } };
+      expect(entry.categoryId).toBe(feira.categoryId);
+      expect(entry.reviewedAt).toBe(FIXED_NOW.toISOString());
+
+      const after = await h.getToday("token-ryan");
+      expect(after.toReview.map((e) => e.description)).not.toContain("FEIRA DO BAIRRO");
+      expect(after.toReviewTotal).toBe(3);
+    });
+
+    it("categorizar com aplicar sempre tira da lista o item e os outros do mesmo recebedor", async () => {
+      const h = setupTodayHarness();
+      const { byDesc } = await seedPendingAndSync(h);
+      const [joao] = byDesc("PIX ENVIADO JOAO SILVA");
+      const categories = (await (await h.request("token-ryan", "/categories")).json()) as {
+        categories: Array<{ id: string; name: string }>;
+      };
+      const moradia = categories.categories.find((c) => c.name === "Moradia")!;
+
+      const res = await h.request("token-ryan", `/entries/${joao!.id}`, {
+        method: "PATCH",
+        body: { categoryId: moradia.id, applyCategoryRule: true, rulePattern: "JOAO SILVA" },
+      });
+      expect(res.status).toBe(200);
+
+      const after = await h.getToday("token-ryan");
+      expect(after.toReview.map((e) => e.description).sort()).toEqual([
+        "FEIRA DO BAIRRO",
+        "PIX RECEBIDO MARIA S",
+      ]);
+    });
+
+    it("Manter em Outros não marca como editado à mão (a sincronização segue atualizando)", async () => {
+      const h = setupTodayHarness();
+      const { byDesc } = await seedPendingAndSync(h);
+      const feira = byDesc("FEIRA DO BAIRRO")[0]!;
+      const res = await h.request("token-ryan", `/entries/${feira.id}`, {
+        method: "PATCH",
+        body: { markReviewed: true },
+      });
+      const { entry } = (await res.json()) as { entry: { manualOverride?: boolean } };
+      expect(entry.manualOverride ?? false).toBe(false);
+    });
+
+    it("aplicar sempre tira da lista também itens do padrão que já estavam na categoria escolhida", async () => {
+      const h = setupTodayHarness();
+      const { byDesc } = await seedPendingAndSync(h);
+      const [joao] = byDesc("PIX ENVIADO JOAO SILVA");
+      const res = await h.request("token-ryan", `/entries/${joao!.id}`, {
+        method: "PATCH",
+        body: { categoryId: joao!.categoryId, description: "Diarista", applyCategoryRule: true, rulePattern: "JOAO SILVA" },
+      });
+      expect(res.status).toBe(200);
+      const after = await h.getToday("token-ryan");
+      expect(after.toReview.map((e) => e.description)).not.toContain("PIX ENVIADO JOAO SILVA");
+    });
+
+    it("dar apelido a um ganho, inclusive pelo parceiro, tira da lista", async () => {
+      const h = setupTodayHarness();
+      const created = await h.request("token-ryan", "/household", {
+        method: "POST",
+        body: { name: "Casa" },
+      });
+      const { household } = (await created.json()) as { household: { inviteCode: string } };
+      await h.request("token-julia", "/household/join", {
+        method: "POST",
+        body: { inviteCode: household.inviteCode },
+      });
+      const { byDesc } = await seedPendingAndSync(h);
+      const maria = byDesc("PIX RECEBIDO MARIA S")[0]!;
+
+      const res = await h.request("token-julia", `/entries/${maria.id}`, {
+        method: "PATCH",
+        body: { description: "Aluguel do quarto", applyDescriptionRule: true },
+      });
+      expect(res.status).toBe(200);
+
+      const after = await h.getToday("token-ryan");
+      expect(after.toReview.map((e) => e.description)).not.toContain("PIX RECEBIDO MARIA S");
+      expect(after.toReview.map((e) => e.description)).not.toContain("Aluguel do quarto");
+    });
+  });
 });

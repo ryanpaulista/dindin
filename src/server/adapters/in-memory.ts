@@ -763,6 +763,7 @@ export class InMemoryStorageAdapter implements StorageAdapter {
       ...(patch.manualOverride !== undefined
         ? { manualOverride: patch.manualOverride }
         : {}),
+      ...(patch.reviewedAt !== undefined ? { reviewedAt: patch.reviewedAt } : {}),
       ...(patch.pluggyAccountId !== undefined
         ? { pluggyAccountId: patch.pluggyAccountId }
         : {}),

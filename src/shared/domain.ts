@@ -525,6 +525,8 @@ export const updateEntryRequestSchema = z
     applyCategoryRule: z.boolean().optional(),
     applyDescriptionRule: z.boolean().optional(),
     restoreOriginalDescription: z.boolean().optional(),
+    /** "Manter em Outros": marca como revisado sem alterar o lançamento. */
+    markReviewed: z.literal(true).optional(),
     rulePattern: z
       .string()
       .trim()
@@ -540,7 +542,8 @@ export const updateEntryRequestSchema = z
       data.cardId !== undefined ||
       data.description !== undefined ||
       data.isIgnored !== undefined ||
-      data.restoreOriginalDescription === true,
+      data.restoreOriginalDescription === true ||
+      data.markReviewed === true,
     { message: "Informe ao menos um campo para atualizar." },
   );
 
@@ -589,6 +592,7 @@ export interface UpdateEntryStoragePatch {
   manualOverride?: boolean;
   pluggyAccountId?: string | null;
   pluggyBillId?: string | null;
+  reviewedAt?: string | null;
 }
 
 export const MONTH_SUMMARY_STATUSES = [

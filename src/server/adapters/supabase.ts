@@ -1284,6 +1284,9 @@ export class SupabaseStorageAdapter implements StorageAdapter {
     if (patch.manualOverride !== undefined) {
       updatePayload["manual_override"] = patch.manualOverride;
     }
+    if (patch.reviewedAt !== undefined) {
+      updatePayload["reviewed_at"] = patch.reviewedAt;
+    }
     if (patch.pluggyAccountId !== undefined) {
       updatePayload["pluggy_account_id"] = patch.pluggyAccountId;
     }
@@ -1345,6 +1348,11 @@ export class SupabaseStorageAdapter implements StorageAdapter {
             : existing.recurrenceMonth,
         external_source: existing.externalSource ?? null,
         external_id: existing.externalId ?? null,
+        // Sempre presente: o upsert grava a linha inteira e não pode apagar a revisão.
+        reviewed_at:
+          patch.reviewedAt !== undefined
+            ? patch.reviewedAt
+            : (existing.reviewedAt ?? null),
         is_ignored:
           patch.isIgnored !== undefined
             ? patch.isIgnored

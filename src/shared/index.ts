@@ -212,6 +212,8 @@ export {
 } from "./summary.ts";
 export {
   OPEN_FINANCE_SOURCE,
+  RULE_PATTERN_MAX_LENGTH,
+  formatDayMonth,
   TODAY_REVIEW_PREVIEW_LIMIT,
   computeDailyAllowanceCents,
   daysLeftInCompetencia,

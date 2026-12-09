@@ -1,16 +1,21 @@
 import { AlertCircle, ArrowDownLeft, ArrowUpRight, ChevronRight } from "lucide-react";
+import { useState } from "react";
 import {
   formatCurrencyBRL,
+  formatDayMonth,
   lastDayOfCompetencia,
+  type Category,
   type Competencia,
   type Entry,
   type MascotFlavorId,
   type ThemeMode,
   type TodayResponse,
+  type UpdateEntryRequest,
 } from "../../shared/index.ts";
 import { CurrencyDisplay } from "../components/CurrencyDisplay.tsx";
 import { DindinBot } from "../components/DindinBot.tsx";
 import { FloatingDock, type DockTab } from "../components/FloatingDock.tsx";
+import { ReviewSheet } from "../components/ReviewSheet.tsx";
 
 export interface TodayScreenProps {
   today: TodayResponse | null;
@@ -26,11 +31,10 @@ export interface TodayScreenProps {
   onRetry?: () => void;
   onSelectTab: (tab: DockTab) => void;
   onQuickAdd: () => void;
-}
-
-function formatDayMonth(isoDate: string): string {
-  const [, month, day] = isoDate.split("-");
-  return `${day}/${month}`;
+  /** Categorias do próprio usuário, para revisar gastos. */
+  categories: readonly Category[];
+  /** Revisa um Lançamento a revisar; recarrega Hoje ao concluir. */
+  onReviewEntry: (entryId: string, patch: UpdateEntryRequest) => Promise<void>;
 }
 
 function formatCompetenciaEnd(competencia: Competencia): string {
@@ -38,11 +42,17 @@ function formatCompetenciaEnd(competencia: Competencia): string {
   return `${String(lastDayOfCompetencia(competencia)).padStart(2, "0")}/${month}`;
 }
 
-function ToReviewItem({ entry }: { entry: Entry }) {
+function ToReviewItem({ entry, onOpen }: { entry: Entry; onOpen: () => void }) {
   const isIncome = entry.kind === "income";
   const Icon = isIncome ? ArrowDownLeft : ArrowUpRight;
   return (
-    <li className="flex items-center gap-3 py-2.5">
+    <li>
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={entry.description}
+        className="flex w-full items-center gap-3 py-2.5 text-left transition-opacity hover:opacity-85"
+      >
       <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-frost text-ink-muted">
         <Icon className="h-4 w-4" strokeWidth={2.1} />
       </span>
@@ -60,6 +70,7 @@ function ToReviewItem({ entry }: { entry: Entry }) {
         {isIncome ? "+" : "−"}
         {formatCurrencyBRL(entry.amountCents)}
       </span>
+      </button>
     </li>
   );
 }
@@ -81,7 +92,10 @@ export function TodayScreen({
   onRetry,
   onSelectTab,
   onQuickAdd,
+  categories,
+  onReviewEntry,
 }: TodayScreenProps) {
+  const [reviewing, setReviewing] = useState<Entry | null>(null);
   const sobra = today?.sobra ?? null;
   const hiddenCount = today ? today.toReviewTotal - today.toReview.length : 0;
 
@@ -180,7 +194,11 @@ export function TodayScreen({
                 <>
                   <ul aria-labelledby="to-review-title" className="mt-1 divide-y divide-border">
                     {today.toReview.map((entry) => (
-                      <ToReviewItem key={entry.id} entry={entry} />
+                      <ToReviewItem
+                        key={entry.id}
+                        entry={entry}
+                        onOpen={() => setReviewing(entry)}
+                      />
                     ))}
                   </ul>
                   {!showingAllToReview && hiddenCount > 0 && onShowAllToReview && (
@@ -198,6 +216,19 @@ export function TodayScreen({
           </>
         ) : null}
       </section>
+
+      {reviewing && (
+        <ReviewSheet
+          entry={reviewing}
+          categories={categories}
+          theme={theme}
+          onClose={() => setReviewing(null)}
+          onSubmit={async (patch) => {
+            await onReviewEntry(reviewing.id, patch);
+            setReviewing(null);
+          }}
+        />
+      )}
 
       <FloatingDock
         activeTab="home"

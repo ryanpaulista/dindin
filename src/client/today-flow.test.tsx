@@ -29,7 +29,9 @@ function createMemoryStorage(): Storage {
   };
 }
 
-async function setupTodayE2E() {
+async function setupTodayE2E(
+  extraTransactions: Array<{ id: string; date: string; description: string; amount: number; type: "DEBIT" | "CREDIT" }> = [],
+) {
   const authAdapter = new InMemoryAuthAdapter();
   const storageAdapter = new InMemoryStorageAdapter();
   const pluggyAdapter = new InMemoryPluggyAdapter();
@@ -57,6 +59,7 @@ async function setupTodayE2E() {
       amount: 100,
       type: "DEBIT",
     },
+    ...extraTransactions.map((tx) => ({ ...tx, accountId: "acc-ryan-bank" })),
   ]);
 
   const honoApp = createApp({
@@ -135,5 +138,45 @@ describe("Hoje · fluxo de interface (#27)", () => {
     await user.click(within(panelNav).getByRole("button", { name: /Hoje/i }));
     expect(await screen.findByRole("region", { name: /^Hoje$/i })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Ver painel com exemplo/i })).not.toBeInTheDocument();
+  });
+
+  it("revisa pelo sheet: aplicar sempre tira o mesmo recebedor da lista e Manter em Outros esvazia (#28)", async () => {
+    const user = userEvent.setup();
+    const { apiClient, authClient, storage } = await setupTodayE2E([
+      { id: "tx-pix-joao-2", date: "2026-12-11T12:00:00.000Z", description: "PIX ENVIADO JOAO SILVA", amount: 100, type: "DEBIT" },
+      { id: "tx-feira", date: "2026-12-12T12:00:00.000Z", description: "FEIRA DO BAIRRO", amount: 40, type: "DEBIT" },
+    ]);
+
+    render(
+      <App apiClient={apiClient} authClient={authClient} storage={storage} now={() => FIXED_NOW} allowSignUp={false} />,
+    );
+    await user.click(screen.getByRole("button", { name: /Entrar no dindin/i }));
+    await user.type(screen.getByLabelText(/^E-mail/i), "ryan@dindin.app");
+    await user.type(screen.getByLabelText(/^Senha/i), "segredo123");
+    await user.click(screen.getByRole("button", { name: /Entrar no dindin/i }));
+
+    const hoje = await screen.findByRole("region", { name: /^Hoje$/i });
+    const list = within(hoje).getByRole("list", { name: /Para revisar/i });
+    expect(within(list).getAllByText("PIX ENVIADO JOAO SILVA")).toHaveLength(2);
+
+    await user.click(within(list).getAllByRole("button", { name: /PIX ENVIADO JOAO SILVA/i })[0]!);
+    const sheet = await screen.findByRole("dialog", { name: /Revisar lançamento/i });
+    expect(within(sheet).getByRole("checkbox", { name: /Aplicar sempre que aparecer/i })).toBeChecked();
+    const pattern = within(sheet).getByLabelText(/Quando a descrição tiver/i);
+    await user.clear(pattern);
+    await user.type(pattern, "JOAO SILVA");
+    await user.click(within(sheet).getByRole("button", { name: /Moradia/i }));
+    await user.click(within(sheet).getByRole("button", { name: /^Salvar$/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByText("PIX ENVIADO JOAO SILVA")).not.toBeInTheDocument();
+    });
+    expect(screen.getByText("FEIRA DO BAIRRO")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /FEIRA DO BAIRRO/i }));
+    const sheet2 = await screen.findByRole("dialog", { name: /Revisar lançamento/i });
+    await user.click(within(sheet2).getByRole("button", { name: /Manter em Outros/i }));
+
+    expect(await screen.findByText(/Tudo em dia/i)).toBeInTheDocument();
   });
 });
