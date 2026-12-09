@@ -1,5 +1,7 @@
 # Modo privado do casal (allowlist + household) e integração Open Finance via Meu Pluggy
 
+> **Status:** parcialmente substituída pela [ADR-0004](./0004-projeto-open-source-com-cadastro-aberto.md) (2026-12-09). A decisão 1 (acesso fechado a 2 contas) virou modo privado **opcional** para self-hosting; as decisões 2 a 4 continuam valendo.
+
 Após validar a arquitetura do MVP manual, decidimos pivotar o **dindin** de um SaaS público multiusuário com planos pagos para um **aplicativo privado e pessoal do casal** (restrito a 2 contas) com sincronização automática via **Open Finance Brasil (Meu Pluggy)** como fonte primária e lançamento manual rápido como complemento. Esse pivô remove a complexidade de checkout/assinaturas (Mercado Pago e Google Play Billing) e concentra a engenharia em privacidade, visão compartilhada do casal e automação bancária sem dupla contagem.
 
 Decisões adotadas:

@@ -1,17 +1,18 @@
 # Documentação — dindin
 
-Documentação oficial do **dindin**, aplicativo mobile-first **privado do casal** (uso fechado de 2 contas) focado em acompanhar ganhos mensais, gastos por categoria e sobra no fim do mês com **Visão de Casal** e sincronização automática via **Open Finance Brasil (Meu Pluggy)** + lançamento manual rápido.
+Documentação oficial do **dindin**, aplicativo mobile-first **open-source** (versão hospedada com cadastro aberto ou self-hosting) focado em acompanhar ganhos mensais, gastos por categoria e sobra no fim do mês com **Visão de Casal** e sincronização automática via **Open Finance Brasil (Meu Pluggy)** + lançamento manual rápido.
 
 ## Índice
 
-- [Arquitetura e Stack](./arquitetura-e-stack.md) — React + Vite + Tailwind, API Hono em Cloudflare Workers (deploy único + Cron Trigger), Supabase Auth/RLS (`households`), trava privada (`ALLOWED_EMAILS`) e integração Meu Pluggy.
-- [ADR-0003 · Modo Privado do Casal e Integração Meu Pluggy](./adr/0003-modo-privado-casal-e-integracao-meu-pluggy.md) — decisões arquiteturais de allowlist, household de até 2 membros, criptografia AES-256-GCM e sincronização idempotente.
+- [Arquitetura e Stack](./arquitetura-e-stack.md) — React + Vite + Tailwind, API Hono em Cloudflare Workers (deploy único + Cron Trigger), Supabase Auth/RLS (`households`), trava privada opcional (`ALLOWED_EMAILS`) e integração Meu Pluggy.
+- [ADR-0003 · Modo Privado do Casal e Integração Meu Pluggy](./adr/0003-modo-privado-casal-e-integracao-meu-pluggy.md) — decisões arquiteturais de allowlist (hoje opcional), household de até 2 membros, criptografia AES-256-GCM e sincronização idempotente.
 - [Como conectar seus bancos via Open Finance (Meu Pluggy)](./conectar-meu-pluggy.md) — guia passo a passo para usuários gerarem `Client ID`, `Client Secret` e `Item ID`, conectarem múltiplos bancos e gerenciarem apelidos e regras.
-- [Guia de Deploy Privado (Cloudflare + Supabase + Meu Pluggy)](./deploy-privado-cloudflare-supabase.md) — passo a passo prático para publicar o app privado do casal em produção.
+- [ADR-0004 · Projeto open-source com cadastro aberto](./adr/0004-projeto-open-source-com-cadastro-aberto.md) — cadastro público por padrão e modo privado opcional para self-hosting.
+- [Guia de Deploy (Cloudflare + Supabase + Meu Pluggy)](./deploy-privado-cloudflare-supabase.md) — passo a passo para publicar sua instância, com modo privado opcional.
 - [Casos de Uso](./casos-de-uso/README.md) — fluxos principais, alternativos e regras de cada ação do app (`UC-01` a `UC-13`, incluindo **UC-12** e **UC-13**).
 - [Histórias de Usuário](./historias-de-usuario.md) — o que o usuário quer fazer no dia a dia e os critérios de aceitação do núcleo financeiro.
 - [Flow Development](./flow-development.md) — fluxo oficial de engenharia, TDD em duas seams e revisão de código.
-- [Planos e Monetização *(Arquivado)*](./planos-e-monetizacao.md) — registro histórico anterior ao pivô para aplicativo privado do casal (fora do escopo ativo).
+- [Planos e Monetização *(Arquivado)*](./planos-e-monetizacao.md) — registro histórico (fora do escopo ativo).
 
 ## Referências do projeto
 
@@ -26,9 +27,9 @@ Documentação oficial do **dindin**, aplicativo mobile-first **privado do casal
 
 ```mermaid
 flowchart LR
-    Home["01 · Página Inicial (Claro / Escuro)"] -->|"Entrar no dindin"| Auth["05 · Login Privado (ALLOWED_EMAILS)"]
+    Home["01 · Página Inicial (Claro / Escuro)"] -->|"Entrar no dindin"| Auth["05 · Cadastro / Login"]
     Home -->|"Ver painel com exemplo"| Painel["02 · Painel do Mês"]
-    Auth -->|"Autenticado (2 contas)"| Painel
+    Auth -->|"Autenticado"| Painel
     Painel -->|"Escopo: Casal / Meu / Parceiro(a)"| Painel
     Painel -->|"Botão +"| Lancar["03 · Lançar Gasto / Ganho"]
     Painel -->|"Aba Renda / Editar ganho"| Renda["04 · Ganho & Fechamento"]

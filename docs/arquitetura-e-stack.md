@@ -1,8 +1,8 @@
 # Arquitetura e Stack — dindin
 
-Referência técnica oficial do **dindin** para o aplicativo **privado do casal** (uso fechado de 2 contas autorizadas) com **Visão de Casal** e integração **Open Finance Brasil via Meu Pluggy**, mantendo custo mínimo de infraestrutura e alta testabilidade.
+Referência técnica oficial do **dindin** para o aplicativo **open-source** (versão hospedada com cadastro aberto ou self-hosting com modo privado opcional) com **Visão de Casal** opcional e integração **Open Finance Brasil via Meu Pluggy**, mantendo custo mínimo de infraestrutura e alta testabilidade.
 
-> **Nota de escopo:** monetização pública, cadastro aberto (`signUp` público), Mercado Pago e Google Play Billing foram arquivados após o pivô oficial registrado na [ADR-0003](./adr/0003-modo-privado-casal-e-integracao-meu-pluggy.md).
+> **Nota de escopo:** monetização, Mercado Pago e Google Play Billing seguem arquivados. O cadastro é aberto por padrão e o acesso fechado da [ADR-0003](./adr/0003-modo-privado-casal-e-integracao-meu-pluggy.md) virou opcional para self-hosting ([ADR-0004](./adr/0004-projeto-open-source-com-cadastro-aberto.md)).
 
 ---
 
@@ -11,8 +11,8 @@ Referência técnica oficial do **dindin** para o aplicativo **privado do casal*
 | Camada | Tecnologia | Papel no dindin |
 |---|---|---|
 | **Frontend (Web / PWA)** | **React + Vite + Tailwind CSS + TypeScript** | Interface mobile-first (`390×844`) fiel ao [DESIGN.md](../DESIGN.md) (*Gelado Fosco* e *Companion Noturno*), instalável como PWA (iOS e Android), em modo privado fechado (`allowSignUp = false`). |
-| **App Android (opcional)** | **Capacitor** | Empacotamento opcional do mesmo código React/Vite para instalação privada nos aparelhos do casal. |
-| **API Backend** | **Hono (TypeScript)** em **Cloudflare Workers** | API HTTP dedicada (`/api/*`) concentrando trava de acesso (`ALLOWED_EMAILS`), regras de negócio, fechamento mensal, validação Zod, criptografia AES-256-GCM e sincronização/webhooks do **Meu Pluggy**. |
+| **App Android (opcional)** | **Capacitor** | Empacotamento opcional do mesmo código React/Vite para instalação nos aparelhos. |
+| **API Backend** | **Hono (TypeScript)** em **Cloudflare Workers** | API HTTP dedicada (`/api/*`) concentrando trava de acesso opcional (`ALLOWED_EMAILS`), regras de negócio, fechamento mensal, validação Zod, criptografia AES-256-GCM e sincronização/webhooks do **Meu Pluggy**. |
 | **Deploy & Agendamento** | **Cloudflare Workers + Static Assets + Cron Triggers** | Deploy unificado em 1 único Worker: assets estáticos servidos no edge + rotas `/api/*` e handler `scheduled` (Cron Trigger) atendidos pelo Hono/Worker sem necessidade de containers. |
 | **Banco de Dados & Auth** | **Supabase (Postgres + Auth)** | Persistência relacional com Row Level Security (RLS) compartilhado por **Espaço do Casal** (`households` / `household_members` com função `same_household`), além de Auth fechado (cadastro público desativado) com E-mail/Senha e Google OAuth. |
 | **Open Finance Brasil** | **Meu Pluggy (`https://api.pluggy.ai`)** | Sincronização automática de contas e cartões conectados em `meu.pluggy.ai`, com `clientSecret` cifrado em repouso (AES-256-GCM), webhook assinado (`X-Pluggy-Signature`) e reconciliação periódica por Cron Trigger. |
@@ -29,11 +29,11 @@ flowchart LR
 
     subgraph Cloudflare["Cloudflare Edge"]
         Edge -->|"Arquivos estáticos / SPA"| Assets["Static Assets (React + Vite)"]
-        Edge -->|"/api/*"| API["API Hono (ALLOWED_EMAILS + Regras)"]
+        Edge -->|"/api/*"| API["API Hono (ALLOWED_EMAILS opcional + Regras)"]
         Cron["Cloudflare Cron Trigger"] -->|"Sincronização periódica"| API
     end
 
-    Web & App -->|"Login fechado (E-mail / Google)"| SupaAuth["Supabase Auth (Signups OFF)"]
+    Web & App -->|"Cadastro / Login (E-mail / Google)"| SupaAuth["Supabase Auth (Signups ON; OFF no modo privado)"]
     API -->|"Valida JWT + Allowlist + RLS same_household"| SupaDB["Supabase Postgres (households, entries, pluggy)"]
     API <-->|"API + clientSecret AES-256-GCM"| Pluggy["Meu Pluggy (api.pluggy.ai)"]
     Pluggy -->|"Webhook X-Pluggy-Signature"| API
@@ -46,7 +46,7 @@ flowchart LR
 ```text
 dindin/
 ├── src/
-│   ├── client/              # App React + Vite + Tailwind (telas, Modo Exemplo, login fechado, Visão de Casal)
+│   ├── client/              # App React + Vite + Tailwind (telas, Modo Exemplo, cadastro/login, Visão de Casal)
 │   ├── server/              # API Hono (middleware auth + ALLOWED_EMAILS, rotas /api/*, serviços, criptografia & sync Pluggy)
 │   └── shared/              # Contratos Zod, tipos de domínio e cálculos puros (Sobra, Tubo de Sobra, faturas)
 ├── supabase/
@@ -60,11 +60,13 @@ dindin/
 
 ## Decisões de arquitetura e segurança
 
-### 1. Acesso privado fechado (`ALLOWED_EMAILS` + Supabase Auth)
-- **Duas travas independentes:**
-  1. No **Supabase Auth**, o cadastro público (*Allow new users to sign up*) permanece **desligado**; apenas as 2 contas do casal são criadas manualmente no painel (*Authentication → Users*).
+### 1. Acesso: cadastro aberto por padrão e modo privado opcional (`ALLOWED_EMAILS` + Supabase Auth)
+
+> Na versão hospedada o cadastro é aberto e `ALLOWED_EMAILS` fica vazio; o isolamento entre usuários é feito só pelo RLS por household. Os passos abaixo descrevem o **modo privado opcional** para instâncias self-hosted ([ADR-0004](./adr/0004-projeto-open-source-com-cadastro-aberto.md)).
+- **Duas travas independentes (só no modo privado):**
+  1. No **Supabase Auth**, o cadastro público (*Allow new users to sign up*) é **desligado** e as contas autorizadas são criadas manualmente no painel (*Authentication → Users*).
   2. Na **API Hono** (`src/server/middleware/auth.ts`), após validar o JWT, o middleware verifica a variável secreta `ALLOWED_EMAILS` (lista separada por vírgula, normalizada com `trim().toLowerCase()`). Qualquer usuário autenticado (inclusive via Google OAuth) cujo e-mail não esteja na allowlist recebe **HTTP `403`** com `error.code = "ACCESS_RESTRICTED"`, e o frontend encerra a sessão automaticamente exibindo o alerta Goiaba na tela de login.
-- **Interface fechada por padrão:** `App` (`allowSignUp = false`), `HomeScreen` (`privateMode = true`) e `AuthScreen` (`allowSignUp = false`) ocultam qualquer fluxo público de cadastro e exibem o selo discreto `"Acesso privado do casal"`.
+- **Interface aberta por padrão:** `resolveAllowSignUp` libera o cadastro quando `VITE_ALLOW_SIGNUP` não está definida; com `false`/`0`/`no`/`off`, `App`, `HomeScreen` e `AuthScreen` ocultam o cadastro e exibem o selo discreto de acesso privado.
 
 ### 2. Visão de Casal via `households` / `household_members` e RLS (`same_household`)
 - Os dois usuários autorizados pertencem ao mesmo **Espaço do Casal (Household)** nas tabelas `households` e `household_members` (com trava estrutural de até 2 membros por household).

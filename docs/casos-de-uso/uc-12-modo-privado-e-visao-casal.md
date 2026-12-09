@@ -1,12 +1,14 @@
-# UC-12 · Acessar modo privado e alternar Visão de Casal
+# UC-12 · Acessar o app e alternar Visão de Casal
 
-- **Ator:** Membro autorizado do casal (até 2 contas autorizadas)
+> **Atualização (ADR-0004):** na versão hospedada o cadastro é aberto a qualquer pessoa e cada conta começa no próprio Espaço do Casal, podendo convidar um(a) parceiro(a). O fluxo de acesso fechado abaixo vale apenas para instâncias self-hosted com o **modo privado opcional** ativado.
+
+- **Ator:** Usuário autenticado (sozinho ou com parceiro(a) no mesmo household; no modo privado, apenas contas autorizadas)
 - **Telas:** `01 · Página Inicial` → `05 · Login (Modo Privado)` → `02 · Painel do Mês` / `04 · Ganho & Fechamento`
 - **Referência arquitetural:** [ADR-0003](../adr/0003-modo-privado-casal-e-integracao-meu-pluggy.md)
 - **Objetivo:** Restringir o acesso real ao aplicativo exclusivamente às 2 contas autorizadas do casal e permitir alternar a leitura financeira entre **Casal**, **Meu** e **Parceiro(a)**.
 - **Pré-condição:** As 2 contas do casal foram previamente criadas no Supabase Auth (com cadastro aberto desligado) e listadas em `ALLOWED_EMAILS` no backend.
 
-## Fluxo principal (Acesso privado fechado)
+## Fluxo alternativo (Modo privado opcional — self-hosting)
 1. Na **Página Inicial (`01`)**, o usuário vê o **Dindin Bot** silencioso, a prévia do **Tubo de Sobra**, o botão principal **Entrar no dindin** e o link discreto **Ver painel com exemplo**.
 2. Ao tocar em **Entrar no dindin** (ou **Painel**), o sistema abre a tela de acesso em modo privado fechado, exibindo apenas login por E-mail/Senha, **Continuar com Google**, **Esqueci minha senha** e o selo **Acesso privado do casal** (sem opção pública de criar conta).
 3. O usuário autentica no Supabase Auth e o cliente consulta `GET /api/me` enviando `Authorization: Bearer <jwt>`.

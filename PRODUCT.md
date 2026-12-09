@@ -8,15 +8,15 @@ web
 
 ## Stack
 
-React + Vite + Tailwind CSS + TypeScript (PWA mobile-first) + Capacitor (build Android privado opcional) + API HTTP em Hono na Cloudflare Workers (deploy unificado com Workers Static Assets + Cron Triggers) + Supabase (Postgres com RLS por **Espaço do Casal** e Auth fechado via `ALLOWED_EMAILS`) + Open Finance Brasil via **Meu Pluggy (`meu.pluggy.ai` / `https://api.pluggy.ai`)**. Ver detalhes em `docs/arquitetura-e-stack.md`.
+React + Vite + Tailwind CSS + TypeScript (PWA mobile-first) + Capacitor (build Android opcional) + API HTTP em Hono na Cloudflare Workers (deploy unificado com Workers Static Assets + Cron Triggers) + Supabase (Postgres com RLS por **Espaço do Casal** e Auth com cadastro aberto; trava opcional `ALLOWED_EMAILS` no self-hosting) + Open Finance Brasil via **Meu Pluggy (`meu.pluggy.ai` / `https://api.pluggy.ai`)**. Ver detalhes em `docs/arquitetura-e-stack.md`.
 
 ## Users
 
-**Casal (uso privado fechado de 2 contas)** que acompanha de forma simples, automatizada e transparente pelo celular (mobile-first) quanto entra, quanto cada pessoa e o casal gastam por categoria e quanto sobra no fim do mês.
+**Pessoas e casais no Brasil** (versão hospedada com cadastro aberto ou instância própria via self-hosting) que acompanham de forma simples, automatizada e transparente pelo celular (mobile-first) quanto entra, quanto gastam por pessoa e, quando quiserem, como casal por categoria e quanto sobra no fim do mês.
 
 ## Product Purpose
 
-Aplicativo privado e pessoal do casal para gestão financeira com minimalismo brasileiro: preserva a clareza imediata do **Tubo de Sobra** e a companhia silenciosa do **Dindin Bot**, adicionando **Visão de Casal** (`Casal | Eu | Parceiro(a)`) e sincronização automática de contas e cartões via **Meu Pluggy (`meu.pluggy.ai` / Open Finance Brasil)** como fonte primária, complementada por lançamento manual rápido quando necessário.
+Aplicativo open-source de gestão financeira pessoal e do casal com minimalismo brasileiro: preserva a clareza imediata do **Tubo de Sobra** e a companhia silenciosa do **Dindin Bot**, adicionando a **Visão de Casal** opcional (`Casal | Eu | Parceiro(a)`) e sincronização automática de contas e cartões via **Meu Pluggy (`meu.pluggy.ai` / Open Finance Brasil)** como fonte primária, complementada por lançamento manual rápido quando necessário.
 
 ## Positioning
 
@@ -24,17 +24,17 @@ Combina automação bancária direta pelo Open Finance com registro manual sem a
 
 ## Operating Context
 
-Uso cotidiano mobile-first (`390×844`, modos claro e escuro) em acesso privado restrito às 2 contas autorizadas. Superfícies principais:
-- Página inicial (`01 · Página Inicial` Claro/Escuro) — apresentação do dindin, prévia do Tubo de Sobra, CTA privado (`Entrar no dindin`) e exploração isolada com exemplo (`Ver painel com exemplo`).
-- Acesso privado (`05 · Login` Claro/Escuro) — E-mail + senha, Google OAuth e recuperação de senha, sem cadastro público aberto e com selo `Acesso privado do casal`.
+Uso cotidiano mobile-first (`390×844`, modos claro e escuro) com cadastro público na versão hospedada (ou acesso fechado opcional em instâncias self-hosted). Superfícies principais:
+- Página inicial (`01 · Página Inicial` Claro/Escuro) — apresentação do dindin, prévia do Tubo de Sobra, CTA de acesso (`Entrar no dindin`) e exploração isolada com exemplo (`Ver painel com exemplo`).
+- Acesso (`05 · Login` Claro/Escuro) — cadastro, E-mail + senha, Google OAuth e recuperação de senha; em instâncias com modo privado, só login e selo `Acesso privado`.
 - Painel do mês (`02 · Painel do Mês`) — seletor de **Escopo de Visualização** (`Casal | Meu | Parceiro(a)`), sobra do mês, **Tubo de Sobra** segmentado, totais, ranking por categoria e preview das faturas.
 - Lançamento rápido (`03 · Lançar Gasto`) — lançamento manual complementar (Gasto/Ganho, teclado numérico tátil, prévia instantânea da sobra, grade 3×2 de categorias, Fixo e Cartão).
 - Renda, fechamento e conexões (`04 · Ganho & Fechamento`) — fontes de renda mensal, métricas de fechamento, faturas destrinchadas, últimos lançamentos (com controle de `is_ignored` e edição manual preservada), gestão de categorias/cartões, **Conexões Open Finance (Meu Pluggy)** e **Regras de Categorização**.
 
 ## Capabilities and Constraints
 
-- Fluxos essenciais ativos: acesso privado restrito e **Visão de Casal** (`UC-12`), conexão e sincronização automática via **Meu Pluggy** (`UC-13`), exploração em **Modo Exemplo** (`UC-02`), ganho mensal e fontes (`UC-03`), lançamentos manuais complementares (`UC-04`, `UC-05`), painel e categorias (`UC-06`, `UC-07`), fechamento e gestão de lançamentos (`UC-08`), alternância de competências (`UC-09`), personalização de tema e sabor do mascote (`UC-10`) e recorrências + fatura destrinchada (`UC-11`).
-- **Escopo explicitamente arquivado / removido:** monetização comercial, cadastro público aberto (`signUp` aberto na interface e no Supabase Auth), escada de planos pagos, Mercado Pago e Google Play Billing foram **arquivados e removidos do escopo ativo** após o pivô oficial para aplicativo privado do casal com Open Finance via Meu Pluggy (`docs/planos-e-monetizacao.md` permanece apenas como referência histórica).
+- Fluxos essenciais ativos: acesso (cadastro aberto ou modo privado opcional) e **Visão de Casal** (`UC-12`), conexão e sincronização automática via **Meu Pluggy** (`UC-13`), exploração em **Modo Exemplo** (`UC-02`), ganho mensal e fontes (`UC-03`), lançamentos manuais complementares (`UC-04`, `UC-05`), painel e categorias (`UC-06`, `UC-07`), fechamento e gestão de lançamentos (`UC-08`), alternância de competências (`UC-09`), personalização de tema e sabor do mascote (`UC-10`) e recorrências + fatura destrinchada (`UC-11`).
+- **Escopo explicitamente arquivado / removido:** monetização comercial, escada de planos pagos, Mercado Pago e Google Play Billing seguem **fora do escopo ativo**: a versão hospedada é gratuita (ver ADR-0004) (`docs/planos-e-monetizacao.md` permanece apenas como referência histórica).
 - Papel do mascote (**Dindin Bot**): bot contemporâneo com silhueta alongada de saquinho de dindin, boca franzida apertada em três dobras e base curvada (10 sabores oficiais), atuando estritamente como identidade visual silenciosa — sem falas ou coaching conversacional.
 - Design System consolidado em `DESIGN.md` (*Gelado Fosco* claro + *Companion Noturno* escuro).
 
@@ -46,11 +46,11 @@ Uso cotidiano mobile-first (`390×844`, modos claro e escuro) em acesso privado 
 
 ## Evidence on Hand
 
-Documentação funcional (`docs/`), vocabulário canônico (`GLOSSARY.md`), ADRs (`docs/adr/0001` a `0003`), guia de deploy privado (`docs/deploy-privado-cloudflare-supabase.md`), sistema de design completo (`DESIGN.md` + `.impeccable/design.json`) e suíte de testes TDD nas seams HTTP e React.
+Documentação funcional (`docs/`), vocabulário canônico (`GLOSSARY.md`), ADRs (`docs/adr/0001` a `0004`), guia de deploy (self-hosting) (`docs/deploy-privado-cloudflare-supabase.md`), sistema de design completo (`DESIGN.md` + `.impeccable/design.json`) e suíte de testes TDD nas seams HTTP e React.
 
 ## Product Principles
 
 - Captura sem atrito: sincronização automática via Open Finance como caminho principal e lançamento manual ultra-rápido como complemento.
 - Clareza imediata do fechamento do casal: enxergar em um olhar o que entrou, quanto foi gasto por categoria e quanto sobra para o casal ou individualmente.
 - Anti-dupla-contagem rigorosa: transferências entre contas do casal e pagamentos de fatura são ignorados (`is_ignored`), e ajustes manuais (`manual_override`) nunca são sobrescritos por novas sincronizações.
-- Minimalismo com personalidade brasileira e privacidade real: acesso fechado em duas camadas (Supabase Auth + `ALLOWED_EMAILS`), sem ruído visual nem exposição de segredos no cliente.
+- Minimalismo com personalidade brasileira e privacidade real: isolamento por RLS entre usuários, modo privado opcional (Supabase Auth + `ALLOWED_EMAILS`) para self-hosting, sem ruído visual nem exposição de segredos no cliente.
