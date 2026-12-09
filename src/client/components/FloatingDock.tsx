@@ -8,6 +8,8 @@ export interface FloatingDockProps {
   onQuickAdd: () => void;
   /** "Hoje" para quem está logado; "Início" (apresentação) no Modo Exemplo. */
   homeLabel?: string;
+  /** Lançamentos a revisar (#29): número discreto na aba Hoje; nada quando é zero. */
+  homeBadgeCount?: number;
 }
 
 const DOCK_TABS: readonly {
@@ -28,6 +30,7 @@ export function FloatingDock({
   onSelectTab,
   onQuickAdd,
   homeLabel = "Início",
+  homeBadgeCount = 0,
 }: FloatingDockProps) {
   return (
     <div className="dindin-dock dindin-safe-bottom-dock shrink-0 px-[22px] pt-2 lg:border-r lg:border-border lg:bg-surface lg:px-4 lg:pt-8">
@@ -52,6 +55,17 @@ export function FloatingDock({
               >
                 <Icon className="h-[15px] w-[15px]" strokeWidth={2} />
                 <span>{id === "home" ? homeLabel : label}</span>
+                {id === "home" && homeBadgeCount > 0 && (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-accent-limao-soft px-1 text-[10px] font-bold tabular-nums text-accent-limao-text"
+                    >
+                      {homeBadgeCount > 99 ? "99+" : homeBadgeCount}
+                    </span>
+                    <span className="sr-only">, {homeBadgeCount} para revisar</span>
+                  </>
+                )}
               </button>
             );
           })}

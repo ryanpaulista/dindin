@@ -52,6 +52,8 @@ import { OwnerScopeSelector } from "../components/OwnerScopeSelector.tsx";
 import { ReservesSection } from "../components/ReservesSection.tsx";
 
 export interface IncomeScreenProps {
+  /** Total de Lançamentos a revisar, para o contador da aba Hoje (#29). */
+  toReviewCount?: number;
   summary: MonthSummaryResponse | null;
   cards?: readonly Card[];
   competencia: Competencia;
@@ -184,6 +186,7 @@ type ModalState =
  * 04 · Ganho & Fechamento (Gelado Fosco & Companion Noturno) — UC-03 / UC-08 / DESIGN.md.
  */
 export function IncomeScreen({
+  toReviewCount,
   summary,
   cards,
   competencia,
@@ -1396,6 +1399,7 @@ export function IncomeScreen({
         onSelectTab={handleSelectTab}
         onQuickAdd={() => onOpenQuickAdd?.()}
         homeLabel={isDemo ? "Início" : "Hoje"}
+        homeBadgeCount={isDemo ? 0 : toReviewCount}
       />
 
       {/* Modal: Adicionar fonte de renda ou Editar lançamento (contido no AppShell) */}

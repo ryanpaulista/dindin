@@ -43,6 +43,8 @@ import { OwnerScopeSelector } from "../components/OwnerScopeSelector.tsx";
 import { TuboDeSobra } from "../components/TuboDeSobra.tsx";
 
 export interface PanelScreenProps {
+  /** Total de Lançamentos a revisar, para o contador da aba Hoje (#29). */
+  toReviewCount?: number;
   summary: MonthSummaryResponse | null;
   competencia: Competencia;
   theme: ThemeMode;
@@ -106,6 +108,7 @@ function getStatusBadge(summary: MonthSummaryResponse): {
  * 02 · Painel do Mês (Gelado Fosco & Companion Noturno) — UC-06 / UC-09 / DESIGN.md.
  */
 export function PanelScreen({
+  toReviewCount,
   summary,
   competencia,
   theme,
@@ -1133,6 +1136,7 @@ export function PanelScreen({
         onSelectTab={handleSelectTab}
         onQuickAdd={() => onOpenQuickAdd?.()}
         homeLabel={isDemo ? "Início" : "Hoje"}
+        homeBadgeCount={isDemo ? 0 : toReviewCount}
       />
 
       {/* Bottom Sheet de Edição e Categorização rápida de gasto no Painel */}

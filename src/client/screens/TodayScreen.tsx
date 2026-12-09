@@ -189,7 +189,13 @@ export function TodayScreen({
                 Para revisar
               </h2>
               {today.toReviewTotal === 0 ? (
-                <p className="mt-2 text-[13px] font-medium text-ink-muted">Tudo em dia.</p>
+                <div className="mt-2 flex items-center gap-2.5">
+                  {/* Decorativo: o mascote do cabeçalho já é a marca acessível da tela. */}
+                  <span aria-hidden="true" data-testid="today-empty-bot">
+                    <DindinBot flavor={mascotFlavor} theme={theme} size="mini" />
+                  </span>
+                  <p className="text-[13px] font-medium text-ink-muted">Tudo em dia.</p>
+                </div>
               ) : (
                 <>
                   <ul aria-labelledby="to-review-title" className="mt-1 divide-y divide-border">
@@ -235,6 +241,7 @@ export function TodayScreen({
         onSelectTab={onSelectTab}
         onQuickAdd={onQuickAdd}
         homeLabel="Hoje"
+        homeBadgeCount={today?.toReviewTotal ?? 0}
       />
     </div>
   );

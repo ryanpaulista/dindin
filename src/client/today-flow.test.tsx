@@ -179,4 +179,45 @@ describe("Hoje · fluxo de interface (#27)", () => {
 
     expect(await screen.findByText(/Tudo em dia/i)).toBeInTheDocument();
   });
+
+  it("contador na aba Hoje diminui a cada revisão, aparece no Painel e some com Tudo em dia (#29)", async () => {
+    const user = userEvent.setup();
+    const { apiClient, authClient, storage } = await setupTodayE2E([
+      { id: "tx-feira", date: "2026-12-12T12:00:00.000Z", description: "FEIRA DO BAIRRO", amount: 40, type: "DEBIT" },
+    ]);
+    render(
+      <App apiClient={apiClient} authClient={authClient} storage={storage} now={() => FIXED_NOW} allowSignUp={false} />,
+    );
+    await user.click(screen.getByRole("button", { name: /Entrar no dindin/i }));
+    await user.type(screen.getByLabelText(/^E-mail/i), "ryan@dindin.app");
+    await user.type(screen.getByLabelText(/^Senha/i), "segredo123");
+    await user.click(screen.getByRole("button", { name: /Entrar no dindin/i }));
+
+    const nav = () => screen.getByRole("navigation", { name: /Navegação principal/i });
+    expect(
+      await within(nav()).findByRole("button", { name: /Hoje.*2 para revisar/i }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /FEIRA DO BAIRRO/i }));
+    await user.click(
+      within(await screen.findByRole("dialog", { name: /Revisar lançamento/i })).getByRole("button", { name: /Manter em Outros/i }),
+    );
+    expect(
+      await within(nav()).findByRole("button", { name: /Hoje.*1 para revisar/i }),
+    ).toBeInTheDocument();
+
+    await user.click(within(nav()).getByRole("button", { name: /Painel/i }));
+    await screen.findByTestId("panel-sobra-value");
+    expect(within(nav()).getByRole("button", { name: /Hoje.*1 para revisar/i })).toBeInTheDocument();
+    await user.click(within(nav()).getByRole("button", { name: /Hoje/i }));
+
+    await user.click(await screen.findByRole("button", { name: /PIX ENVIADO JOAO SILVA/i }));
+    await user.click(
+      within(await screen.findByRole("dialog", { name: /Revisar lançamento/i })).getByRole("button", { name: /Ignorar/i }),
+    );
+
+    const empty = await screen.findByText(/Tudo em dia/i);
+    expect(within(empty.parentElement!).getByTestId("today-empty-bot")).toBeInTheDocument();
+    expect(within(nav()).getByRole("button", { name: /^Hoje$/i })).toBeInTheDocument();
+  });
 });
