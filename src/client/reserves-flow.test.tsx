@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import {
   cleanup,
-  fireEvent,
   render,
   screen,
   waitFor,
@@ -18,11 +17,8 @@ import { createApp } from "../server/app.ts";
 import { InMemoryAuthClient } from "./adapters/auth.ts";
 import { createAppRequestApiClient } from "./adapters/http.ts";
 import { App } from "./App.tsx";
+import { goToPanel } from "./test-helpers.ts";
 
-/** Após o login o app abre em Hoje (#27); navega ao Painel pelo atalho do card de sobra. */
-async function goToPanel() {
-  fireEvent.click(await screen.findByRole("button", { name: /Ver no Painel/i }));
-}
 
 const TEST_ENCRYPTION_KEY = Buffer.from(
   "0123456789abcdef0123456789abcdef",

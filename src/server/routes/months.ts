@@ -52,7 +52,7 @@ export function createMonthsRoutes(): Hono<AppBindings> {
     const storage = c.get("getStorage")(c.get("accessToken"));
     const now = c.get("now")();
 
-    const summary = await buildMonthSummary({
+    const { summary } = await buildMonthSummary({
       storage,
       user,
       competencia,

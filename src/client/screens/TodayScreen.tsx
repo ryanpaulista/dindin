@@ -1,6 +1,8 @@
 import { AlertCircle, ArrowDownLeft, ArrowUpRight, ChevronRight } from "lucide-react";
 import {
   formatCurrencyBRL,
+  lastDayOfCompetencia,
+  type Competencia,
   type Entry,
   type MascotFlavorId,
   type ThemeMode,
@@ -31,10 +33,9 @@ function formatDayMonth(isoDate: string): string {
   return `${day}/${month}`;
 }
 
-function formatCompetenciaEnd(competencia: string): string {
-  const [year, month] = competencia.split("-").map(Number) as [number, number];
-  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  return `${String(lastDay).padStart(2, "0")}/${String(month).padStart(2, "0")}`;
+function formatCompetenciaEnd(competencia: Competencia): string {
+  const month = competencia.slice(5, 7);
+  return `${String(lastDayOfCompetencia(competencia)).padStart(2, "0")}/${month}`;
 }
 
 function ToReviewItem({ entry }: { entry: Entry }) {
@@ -149,6 +150,8 @@ export function TodayScreen({
                     {formatCompetenciaEnd(sobra.competencia)}
                   </p>
                 </>
+              ) : sobra.sobraCents === 0 ? (
+                <p className="mt-1 text-[18px] font-bold text-ink">Nada sobrando no mês</p>
               ) : (
                 <p className="mt-1 text-[18px] font-bold text-ink">
                   Mês no vermelho em {formatCurrencyBRL(Math.abs(sobra.sobraCents))}

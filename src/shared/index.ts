@@ -211,11 +211,13 @@ export {
   type SummarizeCompetenciaInput,
 } from "./summary.ts";
 export {
+  OPEN_FINANCE_SOURCE,
   TODAY_REVIEW_PREVIEW_LIMIT,
   computeDailyAllowanceCents,
   daysLeftInCompetencia,
   findFallbackCategoryIds,
   isEntryToReview,
+  lastDayOfCompetencia,
   todayResponseSchema,
   todaySobraSchema,
   type TodayResponse,

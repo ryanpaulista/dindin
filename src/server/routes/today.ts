@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import {
+  OPEN_FINANCE_SOURCE,
   TODAY_REVIEW_PREVIEW_LIMIT,
   computeDailyAllowanceCents,
   daysLeftInCompetencia,
@@ -12,8 +13,6 @@ import type { AppBindings } from "../app.ts";
 import { requireAuth } from "../middleware/auth.ts";
 import { buildMonthSummary } from "../services/month-summary.ts";
 
-const OPEN_FINANCE_SOURCE = "pluggy";
-
 export function createTodayRoutes(): Hono<AppBindings> {
   const router = new Hono<AppBindings>();
 
@@ -23,15 +22,13 @@ export function createTodayRoutes(): Hono<AppBindings> {
     const now = c.get("now")();
     const competencia = getCurrentCompetencia(now);
 
-    const summary = await buildMonthSummary({
+    const { summary, hasPartner } = await buildMonthSummary({
       storage,
       user,
       competencia,
       ownerScope: "all",
       now,
     });
-    const household = await storage.getHouseholdForUser(user.id);
-    const hasPartner = (household?.members.length ?? 0) > 1;
 
     const [ownCategories, syncedEntries] = await Promise.all([
       storage.listCategories(user.id),

@@ -31,7 +31,8 @@ export const todayResponseSchema = z.object({
 
 export type TodayResponse = z.infer<typeof todayResponseSchema>;
 
-const OPEN_FINANCE_SOURCE = "pluggy";
+/** Origem dos lançamentos importados pela Conexão Open Finance (Meu Pluggy). */
+export const OPEN_FINANCE_SOURCE = "pluggy";
 
 /** Categorias "Outros", destino de gastos sincronizados que nenhuma regra reconheceu. */
 export function findFallbackCategoryIds(
@@ -64,14 +65,18 @@ export function isEntryToReview(
   return entry.description.trim() === original.trim();
 }
 
+/** Último dia (1–31) da Competência. */
+export function lastDayOfCompetencia(competencia: Competencia): number {
+  const [year, month] = competencia.split("-").map(Number) as [number, number];
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
 /** Dias restantes na Competência atual, contando o dia de hoje (UTC). */
 export function daysLeftInCompetencia(
   competencia: Competencia,
   now: Date,
 ): number {
-  const [year, month] = competencia.split("-").map(Number) as [number, number];
-  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  return Math.max(1, daysInMonth - now.getUTCDate() + 1);
+  return Math.max(1, lastDayOfCompetencia(competencia) - now.getUTCDate() + 1);
 }
 
 export function computeDailyAllowanceCents(

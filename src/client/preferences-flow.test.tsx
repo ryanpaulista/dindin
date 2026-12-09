@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import {
   cleanup,
-  fireEvent,
   render,
   screen,
   waitFor,
@@ -18,12 +17,9 @@ import { MASCOT_FLAVORS, MASCOT_FLAVOR_IDS } from "../shared/index.ts";
 import { InMemoryAuthClient } from "./adapters/auth.ts";
 import { createAppRequestApiClient, type ApiClient } from "./adapters/http.ts";
 import { App } from "./App.tsx";
+import { goToPanel } from "./test-helpers.ts";
 import { DEMO_STORAGE_KEY } from "./demo/demoStore.ts";
 
-/** Após o login o app abre em Hoje (#27); navega ao Painel pelo atalho do card de sobra. */
-async function goToPanel() {
-  fireEvent.click(await screen.findByRole("button", { name: /Ver no Painel/i }));
-}
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();

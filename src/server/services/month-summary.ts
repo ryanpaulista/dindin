@@ -50,7 +50,7 @@ export async function buildMonthSummary(params: {
   competencia: Competencia;
   ownerScope: MonthOwnerScope;
   now: Date;
-}): Promise<MonthSummaryResponse> {
+}): Promise<{ summary: MonthSummaryResponse; hasPartner: boolean }> {
   const { storage, user, competencia, ownerScope, now } = params;
   const onboarding = await ensureUserOnboarding(storage, user, { now });
   const household = await storage.getHouseholdForUser(user.id);
@@ -128,5 +128,5 @@ export async function buildMonthSummary(params: {
     now,
   });
 
-  return summary;
+  return { summary, hasPartner: partner !== null };
 }
