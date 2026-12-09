@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -10,6 +16,11 @@ import { createApp } from "../server/app.ts";
 import { InMemoryAuthClient } from "./adapters/auth.ts";
 import { createAppRequestApiClient } from "./adapters/http.ts";
 import { App, resolveAllowSignUp } from "./App.tsx";
+
+/** Após o login o app abre em Hoje (#27); navega ao Painel pelo atalho do card de sobra. */
+async function goToPanel() {
+  fireEvent.click(await screen.findByRole("button", { name: /Ver no Painel/i }));
+}
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();
@@ -180,6 +191,7 @@ describe("Seam 2 · Autenticação (Cadastro Público e Modo Privado Opcional) e
     await user.type(passwordInput, "minhasenha8");
     await user.click(screen.getByRole("button", { name: /Entrar no dindin/i }));
 
+    await goToPanel();
     await waitFor(() => {
       expect(screen.getByTestId("panel-sobra-value")).toHaveTextContent(
         "R$ 0,00",
@@ -201,6 +213,7 @@ describe("Seam 2 · Autenticação (Cadastro Público e Modo Privado Opcional) e
       screen.getByRole("button", { name: /Continuar com Google/i }),
     );
 
+    await goToPanel();
     await waitFor(() => {
       expect(screen.getByTestId("panel-sobra-value")).toHaveTextContent(
         "R$ 0,00",
@@ -355,9 +368,10 @@ describe("Seam 2 · Autenticação (Cadastro Público e Modo Privado Opcional) e
     });
 
     await user.click(
-      screen.getByRole("button", { name: /Continuar para o painel/i }),
+      screen.getByRole("button", { name: /Continuar no dindin/i }),
     );
 
+    await goToPanel();
     await waitFor(() => {
       expect(screen.getByTestId("panel-sobra-value")).toHaveTextContent(
         "R$ 0,00",
@@ -374,6 +388,7 @@ describe("Seam 2 · Autenticação (Cadastro Público e Modo Privado Opcional) e
     await user.type(screen.getByLabelText(/^Senha/i), "novaSenha99");
     await user.click(screen.getByRole("button", { name: /Entrar no dindin/i }));
 
+    await goToPanel();
     await waitFor(() => {
       expect(screen.getByTestId("panel-sobra-value")).toHaveTextContent(
         "R$ 0,00",
@@ -413,6 +428,7 @@ describe("Seam 2 · Autenticação (Cadastro Público e Modo Privado Opcional) e
     await user.type(screen.getByLabelText(/^Senha/i), "segredo123");
     await user.click(screen.getByRole("button", { name: /Entrar no dindin/i }));
 
+    await goToPanel();
     await waitFor(() => {
       expect(screen.getByTestId("panel-sobra-value")).toBeInTheDocument();
     });
@@ -461,6 +477,7 @@ describe("Seam 2 · Autenticação (Cadastro Público e Modo Privado Opcional) e
       screen.getByRole("button", { name: /Criar minha conta/i }),
     );
 
+    await goToPanel();
     await waitFor(() => {
       expect(screen.getByTestId("panel-sobra-value")).toHaveTextContent(
         "R$ 0,00",

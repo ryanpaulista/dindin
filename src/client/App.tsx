@@ -16,6 +16,7 @@ import {
   type MeResponse,
   type MonthOwnerScope,
   type MonthSummaryResponse,
+  type TodayResponse,
   type PluggyCategoryRule,
   type PluggySyncResponse,
   type PublicPluggyConnection,
@@ -73,6 +74,7 @@ import {
 } from "./demo/demoStore.ts";
 import { AuthScreen, type AuthScreenMode } from "./screens/AuthScreen.tsx";
 import { HomeScreen } from "./screens/HomeScreen.tsx";
+import { TodayScreen } from "./screens/TodayScreen.tsx";
 import { IncomeScreen } from "./screens/IncomeScreen.tsx";
 import { PanelScreen } from "./screens/PanelScreen.tsx";
 import { QuickAddScreen } from "./screens/QuickAddScreen.tsx";
@@ -219,6 +221,11 @@ export function App({
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
+  const [today, setToday] = useState<TodayResponse | null>(null);
+  const [todayLoading, setTodayLoading] = useState(false);
+  const [todayError, setTodayError] = useState<string | null>(null);
+  const [todayShowAll, setTodayShowAll] = useState(false);
+  const [todayReloadKey, setTodayReloadKey] = useState(0);
   const [preferencesError, setPreferencesError] = useState<string | null>(null);
   const [signingOut, setSigningOut] = useState(false);
   const [categoriesOpen, setCategoriesOpen] = useState(false);
@@ -411,7 +418,7 @@ export function App({
           if (wasUnauthenticated || options !== undefined) {
             setActiveCompetencia(getCurrentCompetencia(getNow()));
             setPreferencesOpen(false);
-            setScreen({ kind: "panel" });
+            setScreen({ kind: "home" });
           }
         } catch (error) {
           if (
@@ -545,6 +552,34 @@ export function App({
     },
     [resolvedClient, ownerScope],
   );
+
+  const isTodayVisible = Boolean(accountUserId && accessToken) && screen.kind === "home";
+  useEffect(() => {
+    if (!isTodayVisible || !accessToken) {
+      return;
+    }
+    let cancelled = false;
+    setTodayLoading(true);
+    setTodayError(null);
+    resolvedClient
+      .getToday(accessToken, { reviewAll: todayShowAll })
+      .then((res) => {
+        if (!cancelled) setToday(res);
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setTodayError(
+            error instanceof Error ? error.message : "Não foi possível carregar Hoje.",
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setTodayLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isTodayVisible, accessToken, todayShowAll, todayReloadKey, resolvedClient]);
 
   useEffect(() => {
     if (!accountUserId || !accessToken || !resolvedClient.listReserves) {
@@ -1554,6 +1589,35 @@ export function App({
           onSubmit={handleAuthCreateCategory}
           onSaved={(created) => setQuickAddSelectedCategoryId(created.id)}
         />
+      </AppShell>
+    );
+  }
+
+  if (account && accessToken && screen.kind === "home") {
+    return (
+      <AppShell>
+        <TodayScreen
+          today={today}
+          isLoading={todayLoading}
+          errorMessage={todayError}
+          theme={theme}
+          mascotFlavor={activeFlavor}
+          showingAllToReview={todayShowAll}
+          onOpenPreferences={() => {
+            setPreferencesError(null);
+            setPreferencesOpen(true);
+          }}
+          onOpenPanel={() => {
+            setOwnerScope("all");
+            setActiveCompetencia(getCurrentCompetencia(getNow()));
+            setScreen({ kind: "panel" });
+          }}
+          onShowAllToReview={() => setTodayShowAll(true)}
+          onRetry={() => setTodayReloadKey((key) => key + 1)}
+          onSelectTab={handleDockSelectTab}
+          onQuickAdd={handleOpenQuickAdd}
+        />
+        {preferencesSheet}
       </AppShell>
     );
   }

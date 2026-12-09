@@ -129,6 +129,8 @@ export interface Entry {
   manualOverride?: boolean;
   pluggyAccountId?: string | null;
   pluggyBillId?: string | null;
+  /** Quando o usuário revisou um Lançamento a revisar (ver GLOSSARY.md). */
+  reviewedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -453,6 +455,8 @@ export const entrySchema = z.object({
   manualOverride: z.boolean().optional(),
   pluggyAccountId: z.string().nullable().optional(),
   pluggyBillId: z.string().nullable().optional(),
+  /** Quando o usuário revisou um Lançamento a revisar (ver GLOSSARY.md). */
+  reviewedAt: z.string().nullable().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

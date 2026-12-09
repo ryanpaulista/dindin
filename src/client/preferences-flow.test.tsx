@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -12,6 +19,11 @@ import { InMemoryAuthClient } from "./adapters/auth.ts";
 import { createAppRequestApiClient, type ApiClient } from "./adapters/http.ts";
 import { App } from "./App.tsx";
 import { DEMO_STORAGE_KEY } from "./demo/demoStore.ts";
+
+/** Após o login o app abre em Hoje (#27); navega ao Painel pelo atalho do card de sobra. */
+async function goToPanel() {
+  fireEvent.click(await screen.findByRole("button", { name: /Ver no Painel/i }));
+}
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();
@@ -138,6 +150,7 @@ describe("Seam 2 · Preferências de Aparência, 10 Sabores do Dindin Bot e Logo
       />,
     );
 
+    await goToPanel();
     await waitFor(() => {
       expect(screen.getByTestId("panel-sobra-value")).toHaveTextContent(
         "R$ 3.650,00",
@@ -207,6 +220,7 @@ describe("Seam 2 · Preferências de Aparência, 10 Sabores do Dindin Bot e Logo
       />,
     );
 
+    await goToPanel();
     await waitFor(() => {
       expect(screen.getByTestId("panel-sobra-value")).toHaveTextContent(
         "R$ 3.650,00",
@@ -272,8 +286,8 @@ describe("Seam 2 · Preferências de Aparência, 10 Sabores do Dindin Bot e Logo
       screen.getByRole("img", { name: /Dindin Bot sabor Pedacinho do Céu/i }),
     ).toHaveAttribute("data-theme", "dark");
 
-    // Navega para Início via FloatingDock e verifica que HomeScreen respeita tema e sabor
-    await user.click(screen.getByRole("button", { name: "Início" }));
+    // Navega para Hoje via FloatingDock e verifica que a tela respeita tema e sabor
+    await user.click(screen.getByRole("button", { name: "Hoje" }));
     expect(
       screen.getByRole("img", { name: /Dindin Bot sabor Pedacinho do Céu/i }),
     ).toHaveAttribute("data-theme", "dark");
@@ -297,6 +311,7 @@ describe("Seam 2 · Preferências de Aparência, 10 Sabores do Dindin Bot e Logo
       screen.getByRole("img", { name: /Dindin Bot sabor Pedacinho do Céu/i }),
     ).toHaveAttribute("data-theme", "dark");
 
+    await goToPanel();
     await waitFor(() => {
       expect(screen.getByTestId("panel-sobra-value")).toHaveTextContent(
         "R$ 3.650,00",
@@ -337,6 +352,10 @@ describe("Seam 2 · Preferências de Aparência, 10 Sabores do Dindin Bot e Logo
         throw new Error("Não esperado");
       },
       async getMonthSummary() {
+        apiCalls += 1;
+        throw new Error("Não esperado");
+      },
+      async getToday() {
         apiCalls += 1;
         throw new Error("Não esperado");
       },
@@ -525,6 +544,7 @@ describe("Seam 2 · Preferências de Aparência, 10 Sabores do Dindin Bot e Logo
       />,
     );
 
+    await goToPanel();
     await waitFor(() => {
       expect(screen.getByTestId("panel-sobra-value")).toHaveTextContent(
         "R$ 3.650,00",
@@ -584,6 +604,7 @@ describe("Seam 2 · Preferências de Aparência, 10 Sabores do Dindin Bot e Logo
       />,
     );
 
+    await goToPanel();
     await waitFor(() => {
       expect(screen.getByTestId("panel-sobra-value")).toHaveTextContent(
         "R$ 3.650,00",
@@ -637,6 +658,7 @@ describe("Seam 2 · Preferências de Aparência, 10 Sabores do Dindin Bot e Logo
       screen.getByRole("button", { name: /Criar minha conta/i }),
     );
 
+    await goToPanel();
     await waitFor(() => {
       expect(screen.getByTestId("panel-sobra-value")).toHaveTextContent(
         "R$ 0,00",

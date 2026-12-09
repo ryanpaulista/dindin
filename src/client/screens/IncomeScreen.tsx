@@ -1395,6 +1395,7 @@ export function IncomeScreen({
         activeTab="income"
         onSelectTab={handleSelectTab}
         onQuickAdd={() => onOpenQuickAdd?.()}
+        homeLabel={isDemo ? "Início" : "Hoje"}
       />
 
       {/* Modal: Adicionar fonte de renda ou Editar lançamento (contido no AppShell) */}

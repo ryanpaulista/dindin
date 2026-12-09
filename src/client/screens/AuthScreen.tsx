@@ -490,7 +490,7 @@ export function AuthScreen({
               >
                 <span>
                   {recoveredSession
-                    ? "Continuar para o painel"
+                    ? "Continuar no dindin"
                     : "Ir para entrar"}
                 </span>
                 <span className="dindin-cta-badge inline-flex h-8 w-8 items-center justify-center rounded-full">

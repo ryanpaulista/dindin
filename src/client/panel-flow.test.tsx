@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -10,6 +17,11 @@ import { createApp } from "../server/app.ts";
 import { InMemoryAuthClient } from "./adapters/auth.ts";
 import { createAppRequestApiClient } from "./adapters/http.ts";
 import { App } from "./App.tsx";
+
+/** Após o login o app abre em Hoje (#27); navega ao Painel pelo atalho do card de sobra. */
+async function goToPanel() {
+  fireEvent.click(await screen.findByRole("button", { name: /Ver no Painel/i }));
+}
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();
@@ -258,6 +270,7 @@ describe("Seam 2 · Painel do Mês, Tubo de Sobra e Navegação entre Competênc
     await user.type(screen.getByLabelText(/^Senha/i), "segredo123");
     await user.click(screen.getByRole("button", { name: /Entrar no dindin/i }));
 
+    await goToPanel();
     await waitFor(() => {
       expect(screen.getByTestId("panel-sobra-value")).toHaveTextContent(
         "R$ 1.840,00",
@@ -296,7 +309,7 @@ describe("Seam 2 · Painel do Mês, Tubo de Sobra e Navegação entre Competênc
 
     // FloatingDock com 3 abas + FAB +
     const nav = screen.getByRole("navigation", { name: /Navegação principal/i });
-    expect(within(nav).getByRole("button", { name: "Início" })).toBeInTheDocument();
+    expect(within(nav).getByRole("button", { name: "Hoje" })).toBeInTheDocument();
     expect(within(nav).getByRole("button", { name: "Painel" })).toHaveAttribute(
       "aria-current",
       "page",
@@ -325,6 +338,7 @@ describe("Seam 2 · Painel do Mês, Tubo de Sobra e Navegação entre Competênc
     await user.type(screen.getByLabelText(/^Senha/i), "segredo123");
     await user.click(screen.getByRole("button", { name: /Entrar no dindin/i }));
 
+    await goToPanel();
     await waitFor(() => {
       expect(screen.getByTestId("panel-sobra-value")).toHaveTextContent(
         "R$ 1.840,00",
@@ -413,6 +427,7 @@ describe("Seam 2 · Painel do Mês, Tubo de Sobra e Navegação entre Competênc
     await user.type(screen.getByLabelText(/^Senha/i), "segredo123");
     await user.click(screen.getByRole("button", { name: /Entrar no dindin/i }));
 
+    await goToPanel();
     await waitFor(() => {
       expect(screen.getByTestId("panel-sobra-value")).toHaveTextContent(
         "R$ 1.840,00",
@@ -470,6 +485,7 @@ describe("Seam 2 · Painel do Mês, Tubo de Sobra e Navegação entre Competênc
     // Simula callback OAuth assíncrono disparando onAuthStateChange
     await authClient.signInWithGoogle();
 
+    await goToPanel();
     await waitFor(() => {
       expect(screen.getByTestId("panel-sobra-value")).toHaveTextContent(
         "R$ 0,00",
@@ -530,6 +546,7 @@ describe("Seam 2 · Painel do Mês, Tubo de Sobra e Navegação entre Competênc
     await user.type(screen.getByLabelText(/^Senha/i), "segredo123");
     await user.click(screen.getByRole("button", { name: /Entrar no dindin/i }));
 
+    await goToPanel();
     await waitFor(() => {
       expect(screen.getByTestId("panel-sobra-value")).toHaveTextContent(
         "R$ 1.540,00",
@@ -565,6 +582,7 @@ describe("Seam 2 · Painel do Mês, Tubo de Sobra e Navegação entre Competênc
     await user.type(screen.getByLabelText(/^Senha/i), "segredo123");
     await user.click(screen.getByRole("button", { name: /Entrar no dindin/i }));
 
+    await goToPanel();
     await waitFor(() => {
       expect(screen.getByTestId("panel-sobra-value")).toHaveTextContent(
         "R$ 1.840,00",
@@ -706,6 +724,7 @@ describe("Seam 2 · Painel do Mês, Tubo de Sobra e Navegação entre Competênc
     await user.type(screen.getByLabelText(/^Senha/i), "segredo123");
     await user.click(screen.getByRole("button", { name: /Entrar no dindin/i }));
 
+    await goToPanel();
     await waitFor(() => {
       expect(screen.getByTestId("category-breakdown-list")).toBeInTheDocument();
     });
@@ -846,6 +865,7 @@ describe("Seam 2 · Painel do Mês, Tubo de Sobra e Navegação entre Competênc
     await user.click(screen.getByRole("button", { name: /Entrar no dindin/i }));
 
     // Sobra inicial do seeded harness (5.200 - 3.360 = 1.840,00) permanece intocada pelas compras na fatura
+    await goToPanel();
     await waitFor(() => {
       expect(screen.getByTestId("panel-sobra-value")).toHaveTextContent(
         "R$ 1.840,00",
@@ -972,6 +992,7 @@ describe("Seam 2 · Painel do Mês, Tubo de Sobra e Navegação entre Competênc
     await user.type(screen.getByLabelText(/^Senha/i), "segredo123");
     await user.click(screen.getByRole("button", { name: /Entrar no dindin/i }));
 
+    await goToPanel();
     await waitFor(() => {
       expect(screen.getByTestId("category-breakdown-list")).toBeInTheDocument();
     });

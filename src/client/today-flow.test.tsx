@@ -1,0 +1,139 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  InMemoryAuthAdapter,
+  InMemoryStorageAdapter,
+} from "../server/adapters/in-memory.ts";
+import { InMemoryPluggyAdapter } from "../server/adapters/pluggy.ts";
+import { createApp } from "../server/app.ts";
+import { InMemoryAuthClient } from "./adapters/auth.ts";
+import { createAppRequestApiClient } from "./adapters/http.ts";
+import { App } from "./App.tsx";
+
+const FIXED_NOW = new Date("2026-12-15T14:00:00.000Z");
+const ENCRYPTION_KEY = btoa(String.fromCharCode(...new Uint8Array(32).fill(0x5a)));
+
+function createMemoryStorage(): Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear: () => store.clear(),
+    getItem: (key) => store.get(key) ?? null,
+    key: (index) => Array.from(store.keys())[index] ?? null,
+    removeItem: (key) => void store.delete(key),
+    setItem: (key, value) => void store.set(key, value),
+  };
+}
+
+async function setupTodayE2E() {
+  const authAdapter = new InMemoryAuthAdapter();
+  const storageAdapter = new InMemoryStorageAdapter();
+  const pluggyAdapter = new InMemoryPluggyAdapter();
+
+  pluggyAdapter.registerCredentials("client-ryan", "secret-ryan");
+  pluggyAdapter.seedItem({ id: "item-ryan", connector: { id: 201, name: "Nubank" }, status: "UPDATED" });
+  pluggyAdapter.seedAccounts("item-ryan", [
+    {
+      id: "acc-ryan-bank",
+      itemId: "item-ryan",
+      type: "BANK",
+      subtype: "CHECKING_ACCOUNT",
+      name: "NuConta",
+      number: "1234-5",
+      balance: 3000,
+      currencyCode: "BRL",
+    },
+  ]);
+  pluggyAdapter.seedTransactions("acc-ryan-bank", [
+    {
+      id: "tx-pix-joao",
+      accountId: "acc-ryan-bank",
+      date: "2026-12-10T12:00:00.000Z",
+      description: "PIX ENVIADO JOAO SILVA",
+      amount: 100,
+      type: "DEBIT",
+    },
+  ]);
+
+  const honoApp = createApp({
+    authAdapter,
+    storageAdapter,
+    adminStorageAdapter: storageAdapter,
+    pluggyAdapter,
+    pluggyEncryptionKey: ENCRYPTION_KEY,
+    now: () => FIXED_NOW,
+  });
+
+  // Prepara a conta como se o usuário já tivesse conectado o banco antes.
+  authAdapter.registerToken("token-setup", {
+    id: "user-ryan",
+    email: "ryan@dindin.app",
+    displayName: "Ryan Paulista",
+  });
+  const headers = { Authorization: "Bearer token-setup", "Content-Type": "application/json" };
+  const connected = await honoApp.request("/api/pluggy/connections", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      label: "Nubank Ryan",
+      pluggyClientId: "client-ryan",
+      pluggyClientSecret: "secret-ryan",
+      pluggyItemId: "item-ryan",
+    }),
+  });
+  expect(connected.status).toBe(201);
+  const synced = await honoApp.request("/api/pluggy/sync", { method: "POST", headers });
+  expect(synced.status).toBe(200);
+
+  const authClient = new InMemoryAuthClient({
+    tokenRegistry: authAdapter,
+    initialUsers: [
+      { id: "user-ryan", name: "Ryan Paulista", email: "ryan@dindin.app", password: "segredo123" },
+    ],
+  });
+
+  return { apiClient: createAppRequestApiClient(honoApp), authClient, storage: createMemoryStorage() };
+}
+
+afterEach(() => {
+  cleanup();
+  document.documentElement.dataset.theme = "light";
+});
+
+describe("Hoje · fluxo de interface (#27)", () => {
+  it("após o login abre em Hoje com sobra e Para revisar, e a apresentação volta só depois de sair", async () => {
+    const user = userEvent.setup();
+    const { apiClient, authClient, storage } = await setupTodayE2E();
+
+    render(
+      <App apiClient={apiClient} authClient={authClient} storage={storage} now={() => FIXED_NOW} allowSignUp={false} />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /Entrar no dindin/i }));
+    await user.type(screen.getByLabelText(/^E-mail/i), "ryan@dindin.app");
+    await user.type(screen.getByLabelText(/^Senha/i), "segredo123");
+    await user.click(screen.getByRole("button", { name: /Entrar no dindin/i }));
+
+    const hoje = await screen.findByRole("region", { name: /^Hoje$/i });
+    const nav = screen.getByRole("navigation", { name: /Navegação principal/i });
+    expect(within(nav).getByRole("button", { name: /Hoje/i })).toHaveAttribute("aria-current", "page");
+
+    expect(within(hoje).getByText(/Mês no vermelho em R\$\s?100,00/)).toBeInTheDocument();
+    const toReview = within(hoje).getByRole("list", { name: /Para revisar/i });
+    expect(within(toReview).getByText("PIX ENVIADO JOAO SILVA")).toBeInTheDocument();
+
+    await user.click(within(hoje).getByRole("button", { name: /Ver no Painel/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId("panel-sobra-value")).toBeInTheDocument();
+    });
+
+    const panelNav = screen.getByRole("navigation", { name: /Navegação principal/i });
+    await user.click(within(panelNav).getByRole("button", { name: /Hoje/i }));
+    expect(await screen.findByRole("region", { name: /^Hoje$/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Ver painel com exemplo/i })).not.toBeInTheDocument();
+  });
+});

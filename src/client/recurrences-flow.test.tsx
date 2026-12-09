@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -10,6 +17,11 @@ import { createApp } from "../server/app.ts";
 import { InMemoryAuthClient } from "./adapters/auth.ts";
 import { createAppRequestApiClient } from "./adapters/http.ts";
 import { App } from "./App.tsx";
+
+/** Após o login o app abre em Hoje (#27); navega ao Painel pelo atalho do card de sobra. */
+async function goToPanel() {
+  fireEvent.click(await screen.findByRole("button", { name: /Ver no Painel/i }));
+}
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();
@@ -68,6 +80,7 @@ afterEach(() => {
 });
 
 describe("Seam 2 · Recorrências Mensais e Escopo de Edição/Exclusão (UC-11)", () => {
+  // Fluxo E2E longo (login → Hoje → Painel → …); sob carga da suíte completa passa de 5 s.
   it("cria gasto fixo e renda fixa no modo autenticado, projeta em meses futuros com selo Fixo e respeita Só neste mês vs Deste mês em diante", async () => {
     const user = userEvent.setup();
     const { apiClient, authClient, storage } = await createHarness();
@@ -86,6 +99,7 @@ describe("Seam 2 · Recorrências Mensais e Escopo de Edição/Exclusão (UC-11)
       />,
     );
 
+    await goToPanel();
     await waitFor(() => {
       expect(screen.getByTestId("panel-sobra-value")).toBeInTheDocument();
     });
@@ -308,7 +322,7 @@ describe("Seam 2 · Recorrências Mensais e Escopo de Edição/Exclusão (UC-11)
     expect(screen.getByTestId("closing-projected-sobra")).toHaveTextContent(
       "R$ 3.300,00",
     );
-  });
+  }, 15_000);
 
   it("projeta recorrências no Modo Exemplo em meses futuros e suporta criação e escopo Só neste mês / Deste mês em diante", async () => {
     const user = userEvent.setup();

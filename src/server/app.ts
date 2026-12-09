@@ -12,6 +12,7 @@ import { createCategoriesRoutes } from "./routes/categories.ts";
 import { createEntriesRoutes } from "./routes/entries.ts";
 import { createHouseholdRoutes } from "./routes/household.ts";
 import { createMonthsRoutes } from "./routes/months.ts";
+import { createTodayRoutes } from "./routes/today.ts";
 import { createPluggyRoutes } from "./routes/pluggy.ts";
 import { createProfileRoutes } from "./routes/profile.ts";
 import { createReservesRoutes } from "./routes/reserves.ts";
@@ -120,6 +121,7 @@ export function createApp(options: CreateAppOptions): Hono<AppBindings> {
   app.route("/api", createSessionRoutes());
   app.route("/api", createProfileRoutes());
   app.route("/api", createMonthsRoutes());
+  app.route("/api", createTodayRoutes());
   app.route("/api", createCategoriesRoutes());
   app.route("/api", createCardsRoutes());
   app.route("/api", createEntriesRoutes());

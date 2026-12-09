@@ -52,6 +52,14 @@ _Avoid_: Balanço, relatório contábil, DRE
 A experiência demonstrativa com dados fictícios de uma **Competência** ilustrativa que permite explorar o aplicativo antes de entrar em uma conta real.
 _Avoid_: Conta teste, sandbox, dados mockados
 
+**Hoje**:
+A aba inicial de quem está logado, que reúne o que precisa de atenção agora (os **Lançamentos** sincronizados a revisar e a **Sobra** compacta do mês). A página de apresentação fica só para quem não entrou.
+_Avoid_: Início (logado), dashboard, feed, caixa do dia
+
+**Lançamento a revisar**:
+Um **Lançamento** vindo da **Conexão Open Finance** que o app não soube identificar: um gasto que caiu em **Outros** sem regra, ou um ganho sem apelido, e que não foi ignorado nem editado à mão. Ele sai da lista "Para revisar" em **Hoje** quando recebe categoria ou apelido, é ignorado ou é mantido em Outros. Vale para o casal, mas cada pessoa revisa os próprios lançamentos.
+_Avoid_: Pendente, sem categoria, não lido
+
 **Espaço do Casal (Household)**:
 O espaço de dados de um usuário — ou de um casal, quando um convida o outro (até 2 membros) — que agrupa lançamentos, categorias, cartões, conexões Open Finance e regras de categorização no Postgres sob isolamento RLS (`same_household`).
 _Avoid_: Organização multi-tenant, família aberta, conta conjunta bancária
