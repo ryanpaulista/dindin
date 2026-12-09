@@ -313,6 +313,8 @@ export function createEntriesRoutes(): Hono<AppBindings> {
 
     if (existing.externalSource != null) {
       patch.manualOverride = true;
+      // Qualquer edição (ou "Manter em Outros") conta como revisão (#28).
+      patch.reviewedAt = now.toISOString();
     }
 
     let updated: Entry | null;
@@ -559,6 +561,7 @@ export function createEntriesRoutes(): Hono<AppBindings> {
             }
 
             if (Object.keys(candidatePatch).length > 0) {
+              candidatePatch.reviewedAt = now.toISOString();
               bulkUpdates.push({ existing: candidate, patch: candidatePatch });
             }
           }

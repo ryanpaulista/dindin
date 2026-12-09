@@ -1616,6 +1616,11 @@ export function App({
           onRetry={() => setTodayReloadKey((key) => key + 1)}
           onSelectTab={handleDockSelectTab}
           onQuickAdd={handleOpenQuickAdd}
+          categories={account.categories}
+          onReviewEntry={async (entryId, patch) => {
+            await handleUpdateEntry(entryId, patch);
+            setTodayReloadKey((key) => key + 1);
+          }}
         />
         {preferencesSheet}
       </AppShell>
