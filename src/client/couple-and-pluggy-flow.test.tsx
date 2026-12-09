@@ -430,12 +430,24 @@ describe("Seam 2 · Open Finance (Meu Pluggy), Revisão de Ignorados e Regras (U
     expect(screen.getByTestId("panel-sobra-value")).toHaveTextContent(
       "R$ 3.800,00",
     );
-    const breakdownRows = screen.getAllByTestId("category-breakdown-row");
+    const breakdownRows = screen.queryAllByTestId("category-breakdown-row");
     expect(
       breakdownRows.find(
         (row) => row.getAttribute("data-category-name") === "Lazer",
       ),
     ).toBeUndefined();
+    // Pagamento da fatura não cai em "Outros"; aparece como total pago em faturas
+    expect(
+      breakdownRows.find(
+        (row) => row.getAttribute("data-category-name") === "Outros",
+      ),
+    ).toBeUndefined();
+    expect(screen.getByTestId("invoice-payments-total")).toHaveTextContent(
+      "Total pago em faturas",
+    );
+    expect(screen.getByTestId("invoice-payments-total")).toHaveTextContent(
+      /R\$\s?\d/,
+    );
 
     // 8. Abrir Open Finance pelo atalho em 04 · Ganho & Fechamento, alternar Sincronizar conta e remover regra
     await user.click(screen.getByRole("button", { name: /Renda/i }));
