@@ -1618,8 +1618,12 @@ export function App({
           onQuickAdd={handleOpenQuickAdd}
           categories={account.categories}
           onReviewEntry={async (entryId, patch) => {
-            await handleUpdateEntry(entryId, patch);
-            setTodayReloadKey((key) => key + 1);
+            try {
+              await handleUpdateEntry(entryId, patch);
+            } finally {
+              // Recarrega Hoje mesmo se só o resumo do mês falhar após salvar.
+              setTodayReloadKey((key) => key + 1);
+            }
           }}
         />
         {preferencesSheet}

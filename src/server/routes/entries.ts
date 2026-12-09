@@ -312,8 +312,13 @@ export function createEntriesRoutes(): Hono<AppBindings> {
     }
 
     if (existing.externalSource != null) {
-      patch.manualOverride = true;
-      // Qualquer edição (ou "Manter em Outros") conta como revisão (#28).
+      // Qualquer edição conta como revisão (#28). "Manter em Outros" sozinho
+      // só revisa: não é edição manual, então a sincronização segue valendo.
+      const onlyMarksReviewed =
+        input.markReviewed === true && Object.keys(patch).length === 0;
+      if (!onlyMarksReviewed) {
+        patch.manualOverride = true;
+      }
       patch.reviewedAt = now.toISOString();
     }
 
@@ -560,7 +565,9 @@ export function createEntriesRoutes(): Hono<AppBindings> {
               candidatePatch.categoryId = ruleCategoryId;
             }
 
-            if (Object.keys(candidatePatch).length > 0) {
+            // Do mesmo padrão e ainda pendente: a regra também o revisa,
+            // mesmo que já estivesse com a categoria/apelido escolhidos.
+            if (Object.keys(candidatePatch).length > 0 || candidate.reviewedAt == null) {
               candidatePatch.reviewedAt = now.toISOString();
               bulkUpdates.push({ existing: candidate, patch: candidatePatch });
             }

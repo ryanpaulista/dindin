@@ -2,6 +2,7 @@ import { AlertCircle, ArrowDownLeft, ArrowUpRight, ChevronRight } from "lucide-r
 import { useState } from "react";
 import {
   formatCurrencyBRL,
+  formatDayMonth,
   lastDayOfCompetencia,
   type Category,
   type Competencia,
@@ -34,11 +35,6 @@ export interface TodayScreenProps {
   categories: readonly Category[];
   /** Revisa um Lançamento a revisar; recarrega Hoje ao concluir. */
   onReviewEntry: (entryId: string, patch: UpdateEntryRequest) => Promise<void>;
-}
-
-function formatDayMonth(isoDate: string): string {
-  const [, month, day] = isoDate.split("-");
-  return `${day}/${month}`;
 }
 
 function formatCompetenciaEnd(competencia: Competencia): string {

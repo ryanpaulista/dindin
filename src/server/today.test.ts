@@ -310,6 +310,31 @@ describe("Hoje · GET /api/today (#27)", () => {
       ]);
     });
 
+    it("Manter em Outros não marca como editado à mão (a sincronização segue atualizando)", async () => {
+      const h = setupTodayHarness();
+      const { byDesc } = await seedPendingAndSync(h);
+      const feira = byDesc("FEIRA DO BAIRRO")[0]!;
+      const res = await h.request("token-ryan", `/entries/${feira.id}`, {
+        method: "PATCH",
+        body: { markReviewed: true },
+      });
+      const { entry } = (await res.json()) as { entry: { manualOverride?: boolean } };
+      expect(entry.manualOverride ?? false).toBe(false);
+    });
+
+    it("aplicar sempre tira da lista também itens do padrão que já estavam na categoria escolhida", async () => {
+      const h = setupTodayHarness();
+      const { byDesc } = await seedPendingAndSync(h);
+      const [joao] = byDesc("PIX ENVIADO JOAO SILVA");
+      const res = await h.request("token-ryan", `/entries/${joao!.id}`, {
+        method: "PATCH",
+        body: { categoryId: joao!.categoryId, description: "Diarista", applyCategoryRule: true, rulePattern: "JOAO SILVA" },
+      });
+      expect(res.status).toBe(200);
+      const after = await h.getToday("token-ryan");
+      expect(after.toReview.map((e) => e.description)).not.toContain("PIX ENVIADO JOAO SILVA");
+    });
+
     it("dar apelido a um ganho, inclusive pelo parceiro, tira da lista", async () => {
       const h = setupTodayHarness();
       const created = await h.request("token-ryan", "/household", {

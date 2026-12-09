@@ -312,7 +312,7 @@ describe("Seam 2 · Renda Mensal, Fechamento e Gestão de Lançamentos (UC-03, U
         "R$ 3.040,00",
       );
     });
-  });
+  }, 15_000); // E2E longo: login passa por Hoje antes do Painel.
 
   it("navega para mês vazio após mês com renda e aciona Repetir renda do mês anterior em 1 toque", async () => {
     const user = userEvent.setup();

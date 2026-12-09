@@ -20,6 +20,7 @@ import {
   CATEGORY_FLAVORS,
   formatCompetenciaShort,
   formatCurrencyBRL,
+  formatDayMonth,
   type Category,
   type Competencia,
   type Entry,
@@ -73,14 +74,6 @@ export interface PanelScreenProps {
   demoAuthLabel?: string;
   onResetDemo?: () => void;
   onBackHome?: () => void;
-}
-
-function formatDayMonth(isoDate: string): string {
-  const [, month, day] = isoDate.slice(0, 10).split("-");
-  if (!day || !month) {
-    return isoDate;
-  }
-  return `${day}/${month}`;
 }
 
 function normalizeCategoryKey(name: string): string {

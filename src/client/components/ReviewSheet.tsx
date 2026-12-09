@@ -3,6 +3,8 @@ import { useState, type FormEvent } from "react";
 import {
   CATEGORY_FLAVORS,
   formatCurrencyBRL,
+  formatDayMonth,
+  RULE_PATTERN_MAX_LENGTH,
   type Category,
   type Entry,
   type ThemeMode,
@@ -17,13 +19,6 @@ export interface ReviewSheetProps {
   theme: ThemeMode;
   onClose: () => void;
   onSubmit: (patch: UpdateEntryRequest) => Promise<void>;
-}
-
-const RULE_PATTERN_MAX = 80;
-
-function formatDayMonth(isoDate: string): string {
-  const [, month, day] = isoDate.split("-");
-  return `${day}/${month}`;
 }
 
 /**
@@ -42,7 +37,7 @@ export function ReviewSheet({
   const bankText = (entry.originalDescription ?? entry.description).trim();
   const [categoryId, setCategoryId] = useState(entry.categoryId ?? "");
   const [description, setDescription] = useState(entry.description);
-  const [pattern, setPattern] = useState(bankText.slice(0, RULE_PATTERN_MAX));
+  const [pattern, setPattern] = useState(bankText.slice(0, RULE_PATTERN_MAX_LENGTH));
   const [applyAlways, setApplyAlways] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -192,7 +187,7 @@ export function ReviewSheet({
                 <input
                   id="review-pattern"
                   type="text"
-                  maxLength={RULE_PATTERN_MAX}
+                  maxLength={RULE_PATTERN_MAX_LENGTH}
                   value={pattern}
                   onChange={(event) => setPattern(event.target.value)}
                   className="dindin-auth-input h-[38px] w-full rounded-[10px] px-3 text-[13px] font-medium text-ink outline-none"

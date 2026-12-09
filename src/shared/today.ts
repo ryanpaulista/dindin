@@ -65,6 +65,18 @@ export function isEntryToReview(
   return entry.description.trim() === original.trim();
 }
 
+/** Tamanho máximo do padrão de uma regra de descrição (espelha o zod de rulePattern). */
+export const RULE_PATTERN_MAX_LENGTH = 80;
+
+/** "2026-12-09" → "09/12". */
+export function formatDayMonth(isoDate: string): string {
+  const [, month, day] = isoDate.slice(0, 10).split("-");
+  if (!day || !month) {
+    return isoDate;
+  }
+  return `${day}/${month}`;
+}
+
 /** Último dia (1–31) da Competência. */
 export function lastDayOfCompetencia(competencia: Competencia): number {
   const [year, month] = competencia.split("-").map(Number) as [number, number];
