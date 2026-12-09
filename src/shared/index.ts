@@ -68,6 +68,7 @@ export {
   householdRoleSchema,
   householdSchema,
   invoiceItemSchema,
+  invoicePaymentsSummarySchema,
   invoiceSummarySchema,
   isoDateSchema,
   joinHouseholdRequestSchema,
@@ -148,6 +149,7 @@ export {
   type HouseholdResponse,
   type HouseholdRole,
   type InvoiceItem,
+  type InvoicePaymentsSummary,
   type InvoiceSummary,
   type JoinHouseholdRequest,
   type LeaveHouseholdResponse,
@@ -201,6 +203,7 @@ export {
   splitCurrencyParts,
   type CurrencyParts,
 } from "./currency.ts";
+export { isCreditCardPaymentDescription } from "./invoice-payment.ts";
 export {
   clampDateToCompetencia,
   clampDayToCompetencia,

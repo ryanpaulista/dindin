@@ -698,6 +698,19 @@ export const invoiceSummarySchema = z.object({
 
 export type InvoiceSummary = z.infer<typeof invoiceSummarySchema>;
 
+/**
+ * Pagamentos de fatura feitos pela conta bancária no mês: entram no total de
+ * gastos (é o dinheiro que saiu), mas ficam fora do ranking de Categorias.
+ */
+export const invoicePaymentsSummarySchema = z.object({
+  totalCents: z.number().int().nonnegative(),
+  entries: z.array(entrySchema),
+});
+
+export type InvoicePaymentsSummary = z.infer<
+  typeof invoicePaymentsSummarySchema
+>;
+
 export const closingSummarySchema = z.object({
   dailyAverageCents: z.number().int().nonnegative(),
   committedPercent: z.number().int().nonnegative(),
@@ -733,6 +746,10 @@ export const monthSummaryResponseSchema = z.object({
   categoryBreakdown: z.array(categoryBreakdownItemSchema),
   closing: closingSummarySchema,
   invoices: z.array(invoiceSummarySchema),
+  invoicePayments: invoicePaymentsSummarySchema.default({
+    totalCents: 0,
+    entries: [],
+  }),
   entries: z.array(entrySchema),
   ignoredEntries: z.array(entrySchema).default([]),
   categories: z.array(categorySchema),

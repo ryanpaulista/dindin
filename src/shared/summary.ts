@@ -12,6 +12,7 @@ import type {
   MonthSummaryStatus,
   SummaryTubeSegment,
 } from "./domain.ts";
+import { isCreditCardPaymentDescription } from "./invoice-payment.ts";
 
 const MONTH_NAMES_FULL = [
   "Janeiro",
@@ -209,6 +210,29 @@ export function summarizeCompetencia({
     (entry) => entry.cardId === null,
   );
 
+  // Pagamentos de fatura na conta bancária seguem no total de gastos (é o dinheiro
+  // que saiu no mês), mas não entram no ranking de Categorias (senão caem em "Outros").
+  // Se o casal categorizou o lançamento manualmente (fora de "Outros"), a escolha vale.
+  const isInvoicePaymentEntry = (entry: Entry): boolean => {
+    if (entry.kind !== "expense" || entry.cardId !== null) return false;
+    const category = entry.categoryId
+      ? categoryById.get(entry.categoryId)
+      : undefined;
+    if (category && category.name.trim().toLowerCase() !== "outros") {
+      return false;
+    }
+    return (
+      isCreditCardPaymentDescription(entry.originalDescription ?? "") ||
+      isCreditCardPaymentDescription(entry.description)
+    );
+  };
+  const invoicePaymentEntries = expenseEntries.filter(isInvoicePaymentEntry);
+  const invoicePaymentIds = new Set(invoicePaymentEntries.map((e) => e.id));
+  const invoicePaymentsCents = invoicePaymentEntries.reduce(
+    (sum, entry) => sum + entry.amountCents,
+    0,
+  );
+
   const previousCompetencia = shiftCompetencia(competencia, -1);
   const previousMonthIncomeCents = (previousMonthEntries ?? entries)
     .filter(
@@ -247,6 +271,7 @@ export function summarizeCompetencia({
 
   const groupTotalsMap = new Map<string, number>();
   for (const entry of expenseEntries) {
+    if (invoicePaymentIds.has(entry.id)) continue;
     if (!entry.categoryId) continue;
     const cat = categoryById.get(entry.categoryId);
     if (!cat) continue;
@@ -386,6 +411,10 @@ export function summarizeCompetencia({
       projectedSobraCents: sobraCents,
     },
     invoices,
+    invoicePayments: {
+      totalCents: invoicePaymentsCents,
+      entries: invoicePaymentEntries,
+    },
     entries: monthEntries,
     ignoredEntries,
     categories: deduplicatedCategories,

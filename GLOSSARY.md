@@ -24,6 +24,10 @@ _Avoid_: Conta bancária, carteira, banco
 A visão agrupada e destrinchada de todos os **Lançamentos** de gasto vinculados a um **Cartão** em uma **Competência**, cujo total é a soma exata desses itens e que serve exclusivamente como detalhamento da fatura — fora do total de gastos, das **Categorias** e do **Tubo de Sobra** do mês (quem contabiliza no mês é o pagamento da fatura na conta bancária, sem dupla contagem).
 _Avoid_: Conta do cartão, boleto do cartão, gasto consolidado
 
+**Pagamento de fatura**:
+O **Lançamento** de gasto na conta bancária que quita uma **Fatura** (reconhecido pela descrição do extrato). Conta no total de gastos e na **Sobra** do mês, mas fica fora das **Categorias** (não cai em "Outros") e é exibido somado como "Total pago em faturas" na seção de **Faturas** do Painel.
+_Avoid_: Gasto de fatura, categoria Faturas
+
 **Sobra**:
 O valor restante em uma **Competência**, obtido pela diferença entre o total de entradas e o total de gastos daquele mês; pode ser negativa quando os gastos superam os ganhos.
 _Avoid_: Lucro, saldo bancário, economia líquida

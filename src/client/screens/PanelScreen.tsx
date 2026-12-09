@@ -7,6 +7,7 @@ import {
   ChevronUp,
   CreditCard,
   Eye,
+  Landmark,
   Pencil,
   RefreshCw,
   Repeat,
@@ -150,6 +151,8 @@ export function PanelScreen({
   >({});
   const [invoiceCategoryFilterByCard, setInvoiceCategoryFilterByCard] =
     useState<Record<string, string | null>>({});
+  const [isInvoicePaymentsExpanded, setIsInvoicePaymentsExpanded] =
+    useState(false);
   const [categorizingEntry, setCategorizingEntry] = useState<Entry | null>(
     null,
   );
@@ -195,12 +198,16 @@ export function PanelScreen({
     if (!summary) {
       return grouped;
     }
+    const invoicePaymentIds = new Set(
+      (summary.invoicePayments?.entries ?? []).map((entry) => entry.id),
+    );
     for (const entry of summary.entries) {
       if (
         entry.kind !== "expense" ||
         entry.isIgnored === true ||
         entry.cardId !== null ||
-        !entry.categoryId
+        !entry.categoryId ||
+        invoicePaymentIds.has(entry.id)
       ) {
         continue;
       }
@@ -927,18 +934,139 @@ export function PanelScreen({
             </section>
 
             {/* Faturas do mês (expansível sem dupla contagem) */}
-            {summary.invoices.length > 0 && (
+            {(summary.invoices.length > 0 ||
+              (summary.invoicePayments?.totalCents ?? 0) > 0) && (
               <section>
                 <div className="mb-2 flex items-center justify-between">
                   <h2 className="font-display text-[16px] font-bold tracking-[-0.02em] text-ink">
                     Faturas do mês
                   </h2>
-                  <span className="text-[11px] font-medium text-ink-muted">
-                    Fora do total do mês
-                  </span>
+                  {summary.invoices.length > 0 && (
+                    <span className="text-[11px] font-medium text-ink-muted">
+                      Compras fora do total do mês
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex flex-col gap-2">
+                  {summary.invoicePayments &&
+                    summary.invoicePayments.totalCents > 0 && (
+                      <div
+                        data-testid="invoice-payments-total"
+                        className="dindin-card-bordered overflow-hidden rounded-[15px]"
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setIsInvoicePaymentsExpanded((prev) => !prev)
+                          }
+                          aria-expanded={isInvoicePaymentsExpanded}
+                          className="flex w-full items-center justify-between px-[14px] py-[12px] text-left"
+                        >
+                          <div className="flex min-w-0 flex-1 items-center gap-3 pr-2">
+                            <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] bg-surface-frost text-ink-muted">
+                              <Landmark className="h-4 w-4" strokeWidth={2} />
+                            </span>
+                            <div className="min-w-0">
+                              <p className="truncate text-[14px] font-semibold leading-tight text-ink">
+                                Total pago em faturas
+                              </p>
+                              <p className="mt-0.5 text-[11px] font-medium text-ink-muted">
+                                {summary.invoicePayments.entries.length}{" "}
+                                {summary.invoicePayments.entries.length === 1
+                                  ? "pagamento"
+                                  : "pagamentos"}{" "}
+                                · já conta em Você gastou
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="text-[14px] font-semibold text-ink tabular-nums">
+                              {formatCurrencyBRL(
+                                summary.invoicePayments.totalCents,
+                              )}
+                            </span>
+                            {isInvoicePaymentsExpanded ? (
+                              <ChevronUp
+                                className="h-4 w-4 text-ink-muted"
+                                strokeWidth={2}
+                              />
+                            ) : (
+                              <ChevronDown
+                                className="h-4 w-4 text-ink-muted"
+                                strokeWidth={2}
+                              />
+                            )}
+                          </div>
+                        </button>
+
+                        {isInvoicePaymentsExpanded && (
+                          <div className="border-t border-border bg-ground/60 px-[14px] py-1.5">
+                            <ul className="flex flex-col divide-y divide-border">
+                              {summary.invoicePayments.entries.map((entry) => {
+                                const ownerLabel = showOwnerBadge
+                                  ? memberLabels[entry.userId]
+                                  : undefined;
+                                const originTag = formatEntryOriginTag(
+                                  entry,
+                                  accountOrigins,
+                                  { showManual: hasMixedOrigins },
+                                );
+                                const metaParts = [
+                                  formatDayMonth(entry.occurredOn),
+                                  originTag,
+                                ].filter(Boolean);
+                                const rowInner = (
+                                  <>
+                                    <div className="min-w-0 flex-1 pr-2 text-left">
+                                      <div className="flex items-center gap-1.5">
+                                        <span className="truncate text-[13px] font-medium text-ink">
+                                          {entry.description}
+                                        </span>
+                                        {ownerLabel && (
+                                          <span className="inline-flex shrink-0 items-center rounded-full bg-surface-frost px-2 py-0.5 text-[10px] font-semibold text-ink-muted">
+                                            {ownerLabel}
+                                          </span>
+                                        )}
+                                      </div>
+                                      <p className="mt-0.5 text-[11px] font-medium text-ink-muted">
+                                        {metaParts.join(" · ")}
+                                      </p>
+                                    </div>
+                                    <span className="shrink-0 text-[13px] font-semibold text-ink tabular-nums">
+                                      {formatCurrencyBRL(entry.amountCents)}
+                                    </span>
+                                  </>
+                                );
+                                return (
+                                  <li
+                                    key={entry.id}
+                                    data-testid="invoice-payment-row"
+                                  >
+                                    {onUpdateEntry ? (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          openCategorizeSheet(entry, false)
+                                        }
+                                        className="flex w-full items-center justify-between gap-2 py-2.5 transition-opacity hover:opacity-80"
+                                      >
+                                        {rowInner}
+                                      </button>
+                                    ) : (
+                                      <div className="flex items-center justify-between gap-2 py-2.5">
+                                        {rowInner}
+                                      </div>
+                                    )}
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                   {summary.invoices.map((invoice) => {
                     const isExpanded = Boolean(
                       expandedCardIds[invoice.card.id],

@@ -310,6 +310,105 @@ describe("Domínio compartilhado (src/shared)", () => {
     expect(summary.categoryBreakdown[0]?.amountCents).toBe(150000);
   });
 
+  it("mantém pagamentos de fatura no total de gastos, mas fora de Outros, expondo o total pago em invoicePayments", () => {
+    const outros: Category = {
+      id: "cat-outros",
+      userId: "user-1",
+      name: "Outros",
+      icon: "tag",
+      flavor: "cupuacu",
+      isDefault: false,
+      sortOrder: 9,
+      createdAt: "2026-11-01T00:00:00.000Z",
+      updatedAt: "2026-11-01T00:00:00.000Z",
+    } as Category;
+    const moradia: Category = {
+      ...outros,
+      id: "cat-moradia",
+      name: "Moradia",
+      icon: "home",
+      flavor: "goiaba",
+      sortOrder: 0,
+    } as Category;
+    const base = {
+      userId: "user-1",
+      occurredOn: "2026-12-10",
+      competencia: "2026-12" as const,
+      cardId: null,
+      recurrenceId: null,
+      recurrenceMonth: null,
+      createdAt: "2026-12-10T10:00:00.000Z",
+      updatedAt: "2026-12-10T10:00:00.000Z",
+    };
+    const entries: Entry[] = [
+      {
+        ...base,
+        id: "inc",
+        kind: "income",
+        amountCents: 1000000,
+        description: "Salário",
+        categoryId: null,
+      },
+      {
+        ...base,
+        id: "pay-nubank",
+        kind: "expense",
+        amountCents: 250000,
+        description: "Nubank",
+        originalDescription: "Pagamento de fatura Nubank",
+        categoryId: outros.id,
+      },
+      {
+        ...base,
+        id: "pay-itau",
+        kind: "expense",
+        amountCents: 50000,
+        description: "Pgto cartão Itaú",
+        categoryId: null,
+      },
+      {
+        ...base,
+        id: "outros-real",
+        kind: "expense",
+        amountCents: 3000,
+        description: "Chaveiro",
+        categoryId: outros.id,
+      },
+      {
+        ...base,
+        id: "pay-recategorized",
+        kind: "expense",
+        amountCents: 10000,
+        description: "Pagamento fatura condomínio",
+        categoryId: moradia.id,
+      },
+    ];
+
+    const summary = summarizeCompetencia({
+      competencia: "2026-12",
+      entries,
+      categories: [moradia, outros],
+      cards: [],
+      now: new Date("2026-12-15T12:00:00.000Z"),
+    });
+
+    expect(summary.expenseCents).toBe(313000);
+    expect(summary.invoicePayments.totalCents).toBe(300000);
+    expect(summary.invoicePayments.entries.map((e) => e.id).sort()).toEqual([
+      "pay-itau",
+      "pay-nubank",
+    ]);
+    expect(
+      summary.categoryBreakdown.map((item) => [
+        item.category.name,
+        item.amountCents,
+      ]),
+    ).toEqual([
+      ["Moradia", 10000],
+      ["Outros", 3000],
+    ]);
+  });
+
   it("valida updateEntryRequestSchema estendido e schemas Pluggy sync/regras", () => {
     expect(
       updateEntryRequestSchema.safeParse({
