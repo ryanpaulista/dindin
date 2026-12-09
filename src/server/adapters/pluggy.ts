@@ -76,6 +76,7 @@ export interface PluggyRemoteInvestment {
 export type PluggyAdapterErrorCode =
   | "PLUGGY_AUTH_FAILED"
   | "PLUGGY_ITEM_NOT_FOUND"
+  | "PLUGGY_ITEM_UPDATE_NOT_ALLOWED"
   | "PLUGGY_UPSTREAM_ERROR";
 
 export class PluggyAdapterError extends Error {
@@ -347,6 +348,7 @@ export class HttpPluggyAdapter implements PluggyAdapter {
       }
 
       if (!response.ok) {
+        let upstreamCode = "";
         let detail = "";
         try {
           const text = await response.text();
@@ -355,6 +357,7 @@ export class HttpPluggyAdapter implements PluggyAdapter {
               codeDescription?: string;
               message?: string;
             };
+            upstreamCode = parsed.codeDescription ?? "";
             const candidate = parsed.codeDescription || parsed.message || "";
             if (typeof candidate === "string" && candidate.trim()) {
               detail = ` - ${candidate.trim().slice(0, 120)}`;
@@ -362,6 +365,13 @@ export class HttpPluggyAdapter implements PluggyAdapter {
           }
         } catch {
           // Ignora corpo de erro que não seja JSON válido.
+        }
+        if (upstreamCode === "MEU_PLUGGY_ITEM_UPDATE_NOT_ALLOWED") {
+          throw new PluggyAdapterError(
+            "PLUGGY_ITEM_UPDATE_NOT_ALLOWED",
+            "O Meu Pluggy não permite atualização manual; o item é atualizado pela agenda automática.",
+            response.status,
+          );
         }
         throw new PluggyAdapterError(
           "PLUGGY_UPSTREAM_ERROR",

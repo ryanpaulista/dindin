@@ -1846,4 +1846,39 @@ describe("Seam 1 · Motor de Sincronização Pluggy, Regras, Webhook e Cron (#18
     });
   });
 
+  it("sincronização grava quando o banco foi atualizado pela última vez no Meu Pluggy (bankUpdatedAt) e expõe na conexão", async () => {
+    const { app, pluggyAdapter } = setupSyncTestHarness();
+    await createRyanConnection(app);
+    pluggyAdapter.seedItem({
+      id: "item-ryan-nubank",
+      connector: { id: 201, name: "Nubank" },
+      status: "UPDATED",
+      lastUpdatedAt: "2026-12-14T21:58:14.156Z",
+    });
+
+    const before = await app.request("/api/pluggy/connections", {
+      headers: { Authorization: "Bearer token-ryan" },
+    });
+    const beforeBody = (await before.json()) as {
+      connections: Array<{ bankUpdatedAt: string | null }>;
+    };
+    expect(beforeBody.connections[0]?.bankUpdatedAt).toBeNull();
+
+    const sync = await app.request("/api/pluggy/sync", {
+      method: "POST",
+      headers: { Authorization: "Bearer token-ryan" },
+    });
+    expect(sync.status).toBe(200);
+
+    const after = await app.request("/api/pluggy/connections", {
+      headers: { Authorization: "Bearer token-ryan" },
+    });
+    const afterBody = (await after.json()) as {
+      connections: Array<{ bankUpdatedAt: string | null }>;
+    };
+    expect(afterBody.connections[0]?.bankUpdatedAt).toBe(
+      "2026-12-14T21:58:14.156Z",
+    );
+  });
+
 });

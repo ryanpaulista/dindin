@@ -48,6 +48,7 @@ function toPublicPluggyConnection(
     status: record.status,
     lastSyncedAt: record.lastSyncedAt,
     lastError: record.lastError,
+    bankUpdatedAt: record.bankUpdatedAt,
     accounts: [...accounts],
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,

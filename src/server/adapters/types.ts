@@ -50,6 +50,7 @@ export interface CreatePluggyConnectionStorageInput {
   status?: PluggyConnectionStatus;
   lastSyncedAt?: string | null;
   lastError?: string | null;
+  bankUpdatedAt?: string | null;
 }
 
 export interface UpdatePluggyConnectionStoragePatch {
@@ -61,6 +62,7 @@ export interface UpdatePluggyConnectionStoragePatch {
   status?: PluggyConnectionStatus;
   lastSyncedAt?: string | null;
   lastError?: string | null;
+  bankUpdatedAt?: string | null;
 }
 
 export interface UpsertPluggyAccountStorageInput {

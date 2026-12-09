@@ -341,6 +341,19 @@ function getStatusBadgeProps(status: PluggyConnectionStatus): {
   };
 }
 
+function formatShortDateTime(date: Date, isoString: string): string {
+  try {
+    return new Intl.DateTimeFormat("pt-BR", {
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(date);
+  } catch {
+    return isoString.slice(0, 10);
+  }
+}
+
 function formatSyncTimestamp(isoString: string | null): string {
   if (!isoString) {
     return "Ainda não sincronizada";
@@ -349,16 +362,19 @@ function formatSyncTimestamp(isoString: string | null): string {
   if (Number.isNaN(date.getTime())) {
     return "Sincronizada";
   }
-  try {
-    return `Último sync em ${new Intl.DateTimeFormat("pt-BR", {
-      day: "2-digit",
-      month: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(date)}`;
-  } catch {
-    return `Último sync em ${isoString.slice(0, 10)}`;
+  return `Último sync em ${formatShortDateTime(date, isoString)}`;
+}
+
+/** Quando o Meu Pluggy trouxe dados do banco pela última vez (null se desconhecido). */
+function formatBankUpdatedAt(isoString: string | null): string | null {
+  if (!isoString) {
+    return null;
   }
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) {
+    return null;
+  }
+  return `Banco atualizado em ${formatShortDateTime(date, isoString)}`;
 }
 
 function formatSyncBannerMessage(result: PluggySyncResponse): {
@@ -653,6 +669,11 @@ export function OpenFinanceManager({
                       <p className="mt-0.5 text-[11px] font-medium text-ink-muted">
                         {formatSyncTimestamp(conn.lastSyncedAt)}
                       </p>
+                      {formatBankUpdatedAt(conn.bankUpdatedAt) && (
+                        <p className="mt-0.5 text-[11px] font-medium text-ink-muted">
+                          {formatBankUpdatedAt(conn.bankUpdatedAt)}
+                        </p>
+                      )}
                     </div>
                   </div>
 

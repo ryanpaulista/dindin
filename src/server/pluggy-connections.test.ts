@@ -687,6 +687,24 @@ describe("Seam 1 · Conexões Open Finance Meu Pluggy (/api/pluggy/connections e
       expect(clock.nowMs).toBeLessThanOrEqual(20_000);
     });
 
+    it("identifica quando o Meu Pluggy não permite atualização manual do item", async () => {
+      const { adapter } = makeAdapter(
+        () =>
+          new Response(
+            JSON.stringify({
+              code: 400,
+              codeDescription: "MEU_PLUGGY_ITEM_UPDATE_NOT_ALLOWED",
+              message: "Item update is not allowed for Meu Pluggy items",
+            }),
+            { status: 400 },
+          ),
+      );
+
+      await expect(
+        adapter.refreshItem(creds, "item-1", { timeoutMs: 20_000 }),
+      ).rejects.toMatchObject({ code: "PLUGGY_ITEM_UPDATE_NOT_ALLOWED", status: 400 });
+    });
+
     it("propaga erro HTTP do PATCH (ex.: 429) como PLUGGY_UPSTREAM_ERROR", async () => {
       const { adapter } = makeAdapter(
         () => new Response(JSON.stringify({ message: "Too many" }), { status: 429 }),

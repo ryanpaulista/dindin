@@ -774,6 +774,8 @@ export interface PluggyConnectionRecord {
   status: PluggyConnectionStatus;
   lastSyncedAt: string | null;
   lastError: string | null;
+  /** Última atualização do item no Meu Pluggy (dados vindos do banco). */
+  bankUpdatedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -808,6 +810,7 @@ export const publicPluggyConnectionSchema = z.object({
   status: pluggyConnectionStatusSchema,
   lastSyncedAt: z.string().nullable(),
   lastError: z.string().nullable(),
+  bankUpdatedAt: z.string().nullable(),
   accounts: z.array(pluggyAccountSchema),
   createdAt: z.string(),
   updatedAt: z.string(),
