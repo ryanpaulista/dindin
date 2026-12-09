@@ -557,15 +557,20 @@ export function App({
   // tela e recarrega ao entrar em Hoje, após editar e após sincronizar.
   const isLoggedIn = Boolean(accountUserId && accessToken);
   const isTodayVisible = isLoggedIn && screen.kind === "home";
+  const wasTodayVisibleRef = useRef(isTodayVisible);
   useEffect(() => {
-    if (!isLoggedIn || !accessToken) {
+    const leftToday = wasTodayVisibleRef.current && !isTodayVisible;
+    wasTodayVisibleRef.current = isTodayVisible;
+    if (!isLoggedIn || !accessToken || leftToday) {
+      // Ao sair de Hoje o contador já está em dia: não refaz a busca.
       return;
     }
     let cancelled = false;
     setTodayLoading(true);
     setTodayError(null);
     resolvedClient
-      .getToday(accessToken, { reviewAll: todayShowAll })
+      // "Ver todos" só vale dentro de Hoje; nas outras telas basta o total.
+      .getToday(accessToken, { reviewAll: todayShowAll && isTodayVisible })
       .then((res) => {
         if (!cancelled) setToday(res);
       })
