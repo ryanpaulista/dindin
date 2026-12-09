@@ -16,6 +16,7 @@ import {
   leaveHouseholdResponseSchema,
   meResponseSchema,
   monthSummaryResponseSchema,
+  todayResponseSchema,
   pluggyAccountResponseSchema,
   pluggyConnectionResponseSchema,
   pluggyConnectionsListResponseSchema,
@@ -51,6 +52,7 @@ import {
   type MeResponse,
   type MonthOwnerScope,
   type MonthSummaryResponse,
+  type TodayResponse,
   type PluggyAccountResponse,
   type PluggyConnectionResponse,
   type PluggyConnectionsListResponse,
@@ -81,6 +83,8 @@ export interface ApiClient {
     competencia: Competencia,
     ownerScope?: MonthOwnerScope,
   ): Promise<MonthSummaryResponse>;
+  /** Superfície Hoje; `reviewAll` traz todos os Lançamentos a revisar, não só a prévia. */
+  getToday(token: string, options?: { reviewAll?: boolean }): Promise<TodayResponse>;
   getHousehold(token: string): Promise<HouseholdResponse>;
   createHousehold(
     token: string,
@@ -345,6 +349,19 @@ function createApiClientFromTransport(
         token,
       );
       return monthSummaryResponseSchema.parse(payload);
+    },
+
+    async getToday(
+      token: string,
+      options?: { reviewAll?: boolean },
+    ): Promise<TodayResponse> {
+      const suffix = options?.reviewAll ? "?review=all" : "";
+      const payload = await requestJson(
+        `/api/today${suffix}`,
+        { method: "GET" },
+        token,
+      );
+      return todayResponseSchema.parse(payload);
     },
 
     async getHousehold(token: string): Promise<HouseholdResponse> {

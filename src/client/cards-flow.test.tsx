@@ -16,6 +16,8 @@ import { createApp } from "../server/app.ts";
 import { InMemoryAuthClient } from "./adapters/auth.ts";
 import { createAppRequestApiClient, type ApiClient } from "./adapters/http.ts";
 import { App } from "./App.tsx";
+import { goToPanel } from "./test-helpers.ts";
+
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();
@@ -157,6 +159,7 @@ function createSpyBlockedApiClient(): {
     getProfile: fail,
     updateProfile: fail,
     getMonthSummary: fail,
+    getToday: fail,
     getHousehold: fail,
     createHousehold: fail,
     joinHousehold: fail,
@@ -191,6 +194,7 @@ afterEach(() => {
 });
 
 describe("Seam 2 · Cartões, Fatura Destrinchada e Zero Dupla Contagem (UC-11)", () => {
+  // Fluxo E2E longo (login → Hoje → Painel → …); sob carga da suíte completa passa de 5 s.
   it("cadastra cartão em 04, lança assinatura fixa no cartão em 03, destrincha/edita/remove na fatura, projeta no futuro, valida Painel sem dupla contagem e exclui cartão preservando gastos", async () => {
     const user = userEvent.setup();
     const { apiClient, authClient, storage } = await createSeededHarness();
@@ -209,6 +213,7 @@ describe("Seam 2 · Cartões, Fatura Destrinchada e Zero Dupla Contagem (UC-11)"
       />,
     );
 
+    await goToPanel();
     await waitFor(() => {
       expect(screen.getByTestId("panel-sobra-value")).toHaveTextContent(
         "R$ 3.450,00",
@@ -486,7 +491,7 @@ describe("Seam 2 · Cartões, Fatura Destrinchada e Zero Dupla Contagem (UC-11)"
     expect(
       screen.queryByRole("button", { name: /Fatura Nubank/i }),
     ).not.toBeInTheDocument();
-  });
+  }, 15_000);
 
   it("funciona integralmente no Modo Exemplo sem chamar a API (gerenciar cartões, fatura destrinchada e exclusão preservando gastos)", async () => {
     const user = userEvent.setup();

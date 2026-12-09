@@ -1139,6 +1139,7 @@ export function PanelScreen({
         activeTab="panel"
         onSelectTab={handleSelectTab}
         onQuickAdd={() => onOpenQuickAdd?.()}
+        homeLabel={isDemo ? "Início" : "Hoje"}
       />
 
       {/* Bottom Sheet de Edição e Categorização rápida de gasto no Painel */}

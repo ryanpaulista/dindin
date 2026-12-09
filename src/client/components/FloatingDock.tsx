@@ -6,6 +6,8 @@ export interface FloatingDockProps {
   activeTab: DockTab;
   onSelectTab: (tab: DockTab) => void;
   onQuickAdd: () => void;
+  /** "Hoje" para quem está logado; "Início" (apresentação) no Modo Exemplo. */
+  homeLabel?: string;
 }
 
 const DOCK_TABS: readonly {
@@ -25,6 +27,7 @@ export function FloatingDock({
   activeTab,
   onSelectTab,
   onQuickAdd,
+  homeLabel = "Início",
 }: FloatingDockProps) {
   return (
     <div className="dindin-dock dindin-safe-bottom-dock shrink-0 px-[22px] pt-2 lg:border-r lg:border-border lg:bg-surface lg:px-4 lg:pt-8">
@@ -48,7 +51,7 @@ export function FloatingDock({
                 }`}
               >
                 <Icon className="h-[15px] w-[15px]" strokeWidth={2} />
-                <span>{label}</span>
+                <span>{id === "home" ? homeLabel : label}</span>
               </button>
             );
           })}

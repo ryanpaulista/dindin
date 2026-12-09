@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -10,6 +15,8 @@ import { createApp } from "../server/app.ts";
 import { InMemoryAuthClient } from "./adapters/auth.ts";
 import { createAppRequestApiClient } from "./adapters/http.ts";
 import { App } from "./App.tsx";
+import { goToPanel } from "./test-helpers.ts";
+
 
 function createMemoryStorage(): Storage {
   const store = new Map<string, string>();
@@ -146,6 +153,7 @@ describe("Seam 2 · Sincronia de Tema PWA & Contenção Visual 390×844", () => 
     await user.type(screen.getByLabelText("Senha"), "segredo123");
     await user.click(screen.getByRole("button", { name: /Entrar no dindin/i }));
 
+    await goToPanel();
     await waitFor(() => {
       expect(screen.getByTestId("panel-sobra-value")).toBeInTheDocument();
     });

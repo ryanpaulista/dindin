@@ -65,6 +65,10 @@ function createSpyApiClient() {
       totalCalls += 1;
       throw new Error("Não esperado no Modo Exemplo");
     },
+    async getToday() {
+      totalCalls += 1;
+      throw new Error("Não esperado no Modo Exemplo");
+    },
     async getHousehold() {
       totalCalls += 1;
       throw new Error("Não esperado no Modo Exemplo");

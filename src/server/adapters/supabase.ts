@@ -119,6 +119,7 @@ interface EntryRow {
   manual_override?: boolean;
   pluggy_account_id?: string | null;
   pluggy_bill_id?: string | null;
+  reviewed_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -260,6 +261,7 @@ function mapEntryRow(row: EntryRow): Entry {
     ...(row.pluggy_bill_id !== undefined
       ? { pluggyBillId: row.pluggy_bill_id }
       : {}),
+    ...(row.reviewed_at !== undefined ? { reviewedAt: row.reviewed_at } : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
