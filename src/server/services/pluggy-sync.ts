@@ -23,6 +23,7 @@ import {
   type PluggyCredentials,
   type PluggyRemoteAccount,
   type PluggyRemoteInvestment,
+  type PluggyRemoteItem,
   type PluggyRemoteTransaction,
 } from "../adapters/pluggy.ts";
 import type {
@@ -1104,11 +1105,34 @@ export async function refreshPluggyItems(params: {
         conn.secretIv,
         encryptionKey,
       );
-      const item = await pluggyAdapter.refreshItem(
-        { clientId: conn.pluggyClientId, clientSecret },
-        conn.pluggyItemId,
-        { timeoutMs },
-      );
+      let item: PluggyRemoteItem;
+      try {
+        item = await pluggyAdapter.refreshItem(
+          { clientId: conn.pluggyClientId, clientSecret },
+          conn.pluggyItemId,
+          { timeoutMs },
+        );
+      } catch (error) {
+        if (
+          error instanceof PluggyAdapterError &&
+          error.code === "PLUGGY_ITEM_UPDATE_NOT_ALLOWED"
+        ) {
+          // Esperado no Meu Pluggy (só atualiza pela agenda automática): não
+          // gera aviso. O erro sobe para o allSettled, que ignora falhas.
+          throw error;
+        }
+        console.warn("[pluggy-refresh] falhou", {
+          connectionId: conn.id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        throw error;
+      }
+      console.log("[pluggy-refresh] concluído", {
+        connectionId: conn.id,
+        status: item.status,
+        executionStatus: item.executionStatus,
+        lastUpdatedAt: item.lastUpdatedAt,
+      });
       if (item.status && ITEM_STATUSES_NEEDING_ATTENTION.has(item.status)) {
         statusByConnection.set(conn.id, item.status);
       }
@@ -1170,6 +1194,22 @@ export async function syncPluggyConnection(
       clientId: connection.pluggyClientId,
       clientSecret,
     };
+
+    // Data em que o Meu Pluggy trouxe dados do banco pela última vez (informativo).
+    let bankUpdatedAt: string | null | undefined;
+    try {
+      const item = await pluggyAdapter.verifyAndFetchItem(
+        credentials,
+        connection.pluggyItemId,
+      );
+      bankUpdatedAt = item.lastUpdatedAt ?? null;
+    } catch (error) {
+      console.warn("[pluggy-sync] não foi possível ler o item", {
+        connectionId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      bankUpdatedAt = undefined;
+    }
 
     const remoteAccounts = await pluggyAdapter.listAccounts(
       credentials,
@@ -1265,6 +1305,17 @@ export async function syncPluggyConnection(
         account.pluggyAccountId,
         { from: effectiveFrom, to: effectiveTo },
       );
+      console.log("[pluggy-sync] transações recebidas", {
+        connectionId,
+        pluggyAccountId: account.pluggyAccountId,
+        from: effectiveFrom,
+        to: effectiveTo,
+        count: transactions.length,
+        latestDate: transactions.reduce<string | null>(
+          (max, tx) => (max === null || tx.date > max ? tx.date : max),
+          null,
+        ),
+      });
 
       accountPayloads.push({
         account,
@@ -1531,6 +1582,7 @@ export async function syncPluggyConnection(
         status: "active",
         lastSyncedAt: now.toISOString(),
         lastError: null,
+        ...(bankUpdatedAt !== undefined ? { bankUpdatedAt } : {}),
       },
       now,
     );

@@ -1088,6 +1088,7 @@ export class InMemoryStorageAdapter implements StorageAdapter {
       status: input.status ?? "active",
       lastSyncedAt: input.lastSyncedAt ?? null,
       lastError: input.lastError ?? null,
+      bankUpdatedAt: input.bankUpdatedAt ?? null,
       createdAt: timestamp,
       updatedAt: timestamp,
     };
@@ -1124,6 +1125,9 @@ export class InMemoryStorageAdapter implements StorageAdapter {
         ? { lastSyncedAt: patch.lastSyncedAt }
         : {}),
       ...(patch.lastError !== undefined ? { lastError: patch.lastError } : {}),
+      ...(patch.bankUpdatedAt !== undefined
+        ? { bankUpdatedAt: patch.bankUpdatedAt }
+        : {}),
       updatedAt: now.toISOString(),
     };
     this.pluggyConnections.set(connectionId, updated);

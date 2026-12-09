@@ -135,6 +135,7 @@ interface PluggyConnectionRow {
   status: PluggyConnectionStatus;
   last_synced_at: string | null;
   last_error: string | null;
+  bank_updated_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -279,6 +280,7 @@ function mapPluggyConnectionRow(
     status: row.status,
     lastSyncedAt: row.last_synced_at,
     lastError: row.last_error,
+    bankUpdatedAt: row.bank_updated_at ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -1738,6 +1740,10 @@ export class SupabaseStorageAdapter implements StorageAdapter {
         status: input.status ?? "active",
         last_synced_at: input.lastSyncedAt ?? null,
         last_error: input.lastError ?? null,
+        // Só envia quando há valor: mantém compatível com bancos sem a migration 0008.
+        ...(input.bankUpdatedAt
+          ? { bank_updated_at: input.bankUpdatedAt }
+          : {}),
       })
       .select("*")
       .single<PluggyConnectionRow>();
@@ -1781,6 +1787,9 @@ export class SupabaseStorageAdapter implements StorageAdapter {
     }
     if (patch.lastError !== undefined) {
       updatePayload["last_error"] = patch.lastError;
+    }
+    if (patch.bankUpdatedAt !== undefined) {
+      updatePayload["bank_updated_at"] = patch.bankUpdatedAt;
     }
 
     const { data, error } = await this.client
