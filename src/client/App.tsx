@@ -553,16 +553,24 @@ export function App({
     [resolvedClient, ownerScope],
   );
 
-  const isTodayVisible = Boolean(accountUserId && accessToken) && screen.kind === "home";
+  // Hoje também alimenta o contador da aba (#29): carrega logado em qualquer
+  // tela e recarrega ao entrar em Hoje, após editar e após sincronizar.
+  const isLoggedIn = Boolean(accountUserId && accessToken);
+  const isTodayVisible = isLoggedIn && screen.kind === "home";
+  const wasTodayVisibleRef = useRef(isTodayVisible);
   useEffect(() => {
-    if (!isTodayVisible || !accessToken) {
+    const leftToday = wasTodayVisibleRef.current && !isTodayVisible;
+    wasTodayVisibleRef.current = isTodayVisible;
+    if (!isLoggedIn || !accessToken || leftToday) {
+      // Ao sair de Hoje o contador já está em dia: não refaz a busca.
       return;
     }
     let cancelled = false;
     setTodayLoading(true);
     setTodayError(null);
     resolvedClient
-      .getToday(accessToken, { reviewAll: todayShowAll })
+      // "Ver todos" só vale dentro de Hoje; nas outras telas basta o total.
+      .getToday(accessToken, { reviewAll: todayShowAll && isTodayVisible })
       .then((res) => {
         if (!cancelled) setToday(res);
       })
@@ -579,7 +587,7 @@ export function App({
     return () => {
       cancelled = true;
     };
-  }, [isTodayVisible, accessToken, todayShowAll, todayReloadKey, resolvedClient]);
+  }, [isLoggedIn, isTodayVisible, accessToken, todayShowAll, todayReloadKey, resolvedClient]);
 
   useEffect(() => {
     if (!accountUserId || !accessToken || !resolvedClient.listReserves) {
@@ -871,6 +879,7 @@ export function App({
   ) => {
     if (account && accessToken) {
       await resolvedClient.updateEntry(accessToken, entryId, patch);
+      setTodayReloadKey((key) => key + 1);
       const summary = await resolvedClient.getMonthSummary(
         accessToken,
         activeCompetencia,
@@ -1385,6 +1394,7 @@ export function App({
         connectionId ? { connectionId } : undefined,
       );
       setPluggyLastSyncResult(syncResult);
+      setTodayReloadKey((key) => key + 1);
       const [connRes, rulesRes] = await Promise.all([
         resolvedClient.listPluggyConnections(accessToken),
         resolvedClient.listPluggyRules(accessToken),
@@ -1617,14 +1627,8 @@ export function App({
           onSelectTab={handleDockSelectTab}
           onQuickAdd={handleOpenQuickAdd}
           categories={account.categories}
-          onReviewEntry={async (entryId, patch) => {
-            try {
-              await handleUpdateEntry(entryId, patch);
-            } finally {
-              // Recarrega Hoje mesmo se só o resumo do mês falhar após salvar.
-              setTodayReloadKey((key) => key + 1);
-            }
-          }}
+          // handleUpdateEntry recarrega Hoje logo após salvar, antes do resumo do mês.
+          onReviewEntry={handleUpdateEntry}
         />
         {preferencesSheet}
       </AppShell>
@@ -1641,6 +1645,7 @@ export function App({
       return (
         <AppShell>
           <IncomeScreen
+            toReviewCount={today?.toReviewTotal}
             summary={monthSummary}
             cards={activeAuthCards}
             competencia={activeCompetencia}
@@ -1754,6 +1759,7 @@ export function App({
     return (
       <AppShell>
         <PanelScreen
+          toReviewCount={today?.toReviewTotal}
           summary={monthSummary}
           competencia={activeCompetencia}
           theme={theme}
