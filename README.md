@@ -1,9 +1,5 @@
 <div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/banner-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="./docs/assets/banner-light.png" />
-    <img alt="dindin — Finanças pessoais e do casal com Open Finance Brasil e Tubo de Sobra" src="./docs/assets/banner-light.png" width="100%" />
-  </picture>
+  <img alt="dindin — Finanças pessoais e do casal com Open Finance Brasil e Tubo de Sobra. Telas do Painel e da Renda no modo claro." src="./docs/assets/banner.png" width="100%" />
 
   <br />
 
