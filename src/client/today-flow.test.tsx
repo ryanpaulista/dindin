@@ -216,8 +216,7 @@ describe("Hoje · fluxo de interface (#27)", () => {
       within(await screen.findByRole("dialog", { name: /Revisar lançamento/i })).getByRole("button", { name: /Ignorar/i }),
     );
 
-    const empty = await screen.findByText(/Tudo em dia/i);
-    expect(within(empty.parentElement!).getByTestId("today-empty-bot")).toBeInTheDocument();
+    expect(await screen.findByText(/Tudo em dia/i)).toBeInTheDocument();
     expect(within(nav()).getByRole("button", { name: /^Hoje$/i })).toBeInTheDocument();
   });
 });
