@@ -13,7 +13,7 @@ import {
 export interface BootLoadingScreenProps {
   flavor: MascotFlavorId;
   theme: ThemeMode;
-  /** Texto de status; "Entrando…" na restauração da sessão. */
+  /** Texto de status só para leitor de tela; "Entrando…" na restauração da sessão. */
   label?: string;
 }
 
@@ -37,7 +37,7 @@ export function BootLoadingScreen({
       data-testid="boot-loading"
       role="status"
       aria-live="polite"
-      className="flex flex-1 flex-col items-center justify-center gap-6 px-8"
+      className="flex flex-1 flex-col items-center justify-center px-8"
     >
       <svg
         width={112}
@@ -81,9 +81,8 @@ export function BootLoadingScreen({
         <DindinBotFace palette={palette} />
       </svg>
 
-      <p className="font-display text-[18px] font-bold tracking-[-0.02em] text-ink">
-        {label}
-      </p>
+      {/* Só o mascote enchendo na tela; o texto fica para o leitor de tela */}
+      <p className="sr-only">{label}</p>
     </div>
   );
 }
