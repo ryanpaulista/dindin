@@ -40,14 +40,8 @@ import {
   type ApiClient,
 } from "./adapters/http.ts";
 import { AppShell } from "./components/AppShell.tsx";
-import { CardsManager } from "./components/CardsManager.tsx";
-import {
-  CategoriesManager,
-  CategoryFormModal,
-} from "./components/CategoriesManager.tsx";
+import { BootLoadingScreen } from "./components/BootLoadingScreen.tsx";
 import type { DockTab } from "./components/FloatingDock.tsx";
-import { OpenFinanceManager } from "./components/OpenFinanceManager.tsx";
-import { PreferencesSheet } from "./components/PreferencesSheet.tsx";
 import {
   addDemoEntry,
   copyPreviousDemoIncome,
@@ -72,12 +66,21 @@ import {
   updateDemoReserve,
   type DemoState,
 } from "./demo/demoStore.ts";
-import { AuthScreen, type AuthScreenMode } from "./screens/AuthScreen.tsx";
+import type { AuthScreenMode } from "./screens/AuthScreen.tsx";
 import { HomeScreen } from "./screens/HomeScreen.tsx";
 import { TodayScreen } from "./screens/TodayScreen.tsx";
-import { IncomeScreen } from "./screens/IncomeScreen.tsx";
-import { PanelScreen } from "./screens/PanelScreen.tsx";
-import { QuickAddScreen } from "./screens/QuickAddScreen.tsx";
+import {
+  AuthScreen,
+  CardsManager,
+  CategoriesManager,
+  CategoryFormModal,
+  IncomeScreen,
+  OpenFinanceManager,
+  PanelScreen,
+  PreferencesSheet,
+  QuickAddScreen,
+  preloadLazyScreens,
+} from "./lazyScreens.tsx";
 
 const THEME_STORAGE_KEY = "dindin:theme";
 const MASCOT_FLAVOR_STORAGE_KEY = "dindin:mascot-flavor";
@@ -204,6 +207,9 @@ export function App({
     readInitialMascotFlavor(resolvedStorage),
   );
   const [screen, setScreen] = useState<AppScreen>({ kind: "home" });
+  const [isRestoringSession, setIsRestoringSession] = useState(
+    () => resolvedAuthClient.mayRestoreSession?.() ?? false,
+  );
   const [demoState, setDemoState] = useState<DemoState | null>(null);
 
   const [account, setAccount] = useState<MeResponse | null>(null);
@@ -444,6 +450,19 @@ export function App({
   );
 
   useEffect(() => {
+    // Baixa as demais telas em segundo plano para a navegação não esperar rede.
+    const preload = () => {
+      void preloadLazyScreens();
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      const handle = window.requestIdleCallback(preload, { timeout: 2000 });
+      return () => window.cancelIdleCallback(handle);
+    }
+    const timer = window.setTimeout(preload, 200);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
     let active = true;
     let inPasswordRecovery = false;
 
@@ -452,6 +471,7 @@ export function App({
         return;
       }
       inPasswordRecovery = true;
+      setIsRestoringSession(false);
       setPreferencesOpen(false);
       setScreen({ kind: "auth", mode: "recovery" });
     });
@@ -466,6 +486,11 @@ export function App({
       })
       .catch(() => {
         // Falha silenciosa na restauração inicial; usuário permanece deslogado.
+      })
+      .finally(() => {
+        if (active) {
+          setIsRestoringSession(false);
+        }
       });
 
     const unsubscribe = resolvedAuthClient.onAuthStateChange((session) => {
@@ -1563,6 +1588,18 @@ export function App({
     />
   );
 
+  const screenLoading = (
+    <BootLoadingScreen flavor={activeFlavor} theme={theme} label="Abrindo…" />
+  );
+
+  if (isRestoringSession && !account) {
+    return (
+      <AppShell>
+        <BootLoadingScreen flavor={activeFlavor} theme={theme} />
+      </AppShell>
+    );
+  }
+
   if (account && accessToken && screen.kind === "quick-add") {
     const activeCategories = account.categories;
     const ownSummaryCards = (monthSummary?.cards ?? []).filter(
@@ -1571,7 +1608,7 @@ export function App({
     const activeCards =
       accountCards.length > 0 ? accountCards : ownSummaryCards;
     return (
-      <AppShell>
+      <AppShell loadingFallback={screenLoading}>
         <QuickAddScreen
           categories={activeCategories}
           cards={activeCards}
@@ -1605,7 +1642,7 @@ export function App({
 
   if (account && accessToken && screen.kind === "home") {
     return (
-      <AppShell>
+      <AppShell loadingFallback={screenLoading}>
         <TodayScreen
           today={today}
           isLoading={todayLoading}
@@ -1643,7 +1680,7 @@ export function App({
       accountCards.length > 0 ? accountCards : ownSummaryCards;
     if (screen.kind === "income") {
       return (
-        <AppShell>
+        <AppShell loadingFallback={screenLoading}>
           <IncomeScreen
             toReviewCount={today?.toReviewTotal}
             summary={monthSummary}
@@ -1757,7 +1794,7 @@ export function App({
     }
 
     return (
-      <AppShell>
+      <AppShell loadingFallback={screenLoading}>
         <PanelScreen
           toReviewCount={today?.toReviewTotal}
           summary={monthSummary}
@@ -1850,7 +1887,7 @@ export function App({
   }
 
   return (
-    <AppShell>
+    <AppShell loadingFallback={screenLoading}>
       {screen.kind === "home" && (
         <HomeScreen
           theme={theme}

@@ -301,11 +301,14 @@ describe("Seam 2 · Preferências de Aparência, 10 Sabores do Dindin Bot e Logo
       />,
     );
 
-    // Imediatamente antes mesmo da hidratação assíncrona, tema e sabor vêm do storage
+    // Imediatamente antes mesmo da hidratação assíncrona, tema e sabor vêm do
+    // storage: a tela de carregamento já desenha o mascote com eles
     expect(document.documentElement.dataset.theme).toBe("dark");
-    expect(
-      screen.getByRole("img", { name: /Dindin Bot sabor Pedacinho do Céu/i }),
-    ).toHaveAttribute("data-theme", "dark");
+    const bootMascot = screen
+      .getByTestId("boot-loading")
+      .querySelector("svg[data-flavor]");
+    expect(bootMascot).toHaveAttribute("data-flavor", "pedacinho_do_ceu");
+    expect(bootMascot).toHaveAttribute("data-theme", "dark");
 
     await goToPanel();
     await waitFor(() => {
