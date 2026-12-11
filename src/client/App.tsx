@@ -41,14 +41,7 @@ import {
 } from "./adapters/http.ts";
 import { AppShell } from "./components/AppShell.tsx";
 import { BootLoadingScreen } from "./components/BootLoadingScreen.tsx";
-import { CardsManager } from "./components/CardsManager.tsx";
-import {
-  CategoriesManager,
-  CategoryFormModal,
-} from "./components/CategoriesManager.tsx";
 import type { DockTab } from "./components/FloatingDock.tsx";
-import { OpenFinanceManager } from "./components/OpenFinanceManager.tsx";
-import { PreferencesSheet } from "./components/PreferencesSheet.tsx";
 import {
   addDemoEntry,
   copyPreviousDemoIncome,
@@ -73,12 +66,21 @@ import {
   updateDemoReserve,
   type DemoState,
 } from "./demo/demoStore.ts";
-import { AuthScreen, type AuthScreenMode } from "./screens/AuthScreen.tsx";
+import type { AuthScreenMode } from "./screens/AuthScreen.tsx";
 import { HomeScreen } from "./screens/HomeScreen.tsx";
 import { TodayScreen } from "./screens/TodayScreen.tsx";
-import { IncomeScreen } from "./screens/IncomeScreen.tsx";
-import { PanelScreen } from "./screens/PanelScreen.tsx";
-import { QuickAddScreen } from "./screens/QuickAddScreen.tsx";
+import {
+  AuthScreen,
+  CardsManager,
+  CategoriesManager,
+  CategoryFormModal,
+  IncomeScreen,
+  OpenFinanceManager,
+  PanelScreen,
+  PreferencesSheet,
+  QuickAddScreen,
+  preloadLazyScreens,
+} from "./lazyScreens.tsx";
 
 const THEME_STORAGE_KEY = "dindin:theme";
 const MASCOT_FLAVOR_STORAGE_KEY = "dindin:mascot-flavor";
@@ -446,6 +448,19 @@ export function App({
     },
     [resolvedClient, resolvedAuthClient, getNow, clearAuthenticatedState],
   );
+
+  useEffect(() => {
+    // Baixa as demais telas em segundo plano para a navegação não esperar rede.
+    const preload = () => {
+      void preloadLazyScreens();
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      const handle = window.requestIdleCallback(preload, { timeout: 2000 });
+      return () => window.cancelIdleCallback(handle);
+    }
+    const timer = window.setTimeout(preload, 200);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     let active = true;
