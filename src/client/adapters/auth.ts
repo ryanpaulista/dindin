@@ -46,6 +46,35 @@ export interface AuthAdapterClient {
   signOut(): Promise<void>;
   onAuthStateChange(listener: (session: AuthSession | null) => void): () => void;
   onPasswordRecovery?: (callback: () => void) => () => void;
+  /**
+   * Indica, sem esperar a rede, se há uma sessão salva (ou um retorno de login
+   * social na URL) que será restaurada. Usado para mostrar a tela de
+   * carregamento só quando há login em andamento.
+   */
+  hasPendingSession?: () => boolean;
+}
+
+/** Sessão do Supabase salva no navegador (`sb-<projeto>-auth-token`) ou retorno OAuth na URL. */
+function hasStoredSupabaseSession(): boolean {
+  if (typeof window === "undefined") {
+    return false;
+  }
+  try {
+    const { hash, search } = window.location;
+    if (hash.includes("access_token=") || /[?&]code=/.test(search)) {
+      return true;
+    }
+    const storage = window.localStorage;
+    for (let index = 0; index < storage.length; index += 1) {
+      const key = storage.key(index);
+      if (key && /^sb-.+-auth-token$/.test(key)) {
+        return true;
+      }
+    }
+  } catch {
+    // Storage indisponível: segue sem tela de carregamento.
+  }
+  return false;
 }
 
 export interface SupabaseAuthConfig {
@@ -168,6 +197,7 @@ export function createSupabaseAuthClient(
     (typeof window !== "undefined" ? window.location.origin : undefined);
 
   return {
+    hasPendingSession: hasStoredSupabaseSession,
     async getSession() {
       const { data, error } = await client.auth.getSession();
       if (error) {
@@ -389,6 +419,10 @@ export class InMemoryAuthClient implements AuthAdapterClient {
 
   async getSession(): Promise<AuthSession | null> {
     return this.currentSession;
+  }
+
+  hasPendingSession(): boolean {
+    return this.currentSession !== null;
   }
 
   async signUpWithEmail({ name, email, password }: SignUpInput): Promise<AuthSession> {

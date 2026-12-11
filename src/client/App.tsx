@@ -40,6 +40,7 @@ import {
   type ApiClient,
 } from "./adapters/http.ts";
 import { AppShell } from "./components/AppShell.tsx";
+import { BootLoadingScreen } from "./components/BootLoadingScreen.tsx";
 import { CardsManager } from "./components/CardsManager.tsx";
 import {
   CategoriesManager,
@@ -204,6 +205,9 @@ export function App({
     readInitialMascotFlavor(resolvedStorage),
   );
   const [screen, setScreen] = useState<AppScreen>({ kind: "home" });
+  const [isRestoringSession, setIsRestoringSession] = useState(
+    () => resolvedAuthClient.hasPendingSession?.() ?? false,
+  );
   const [demoState, setDemoState] = useState<DemoState | null>(null);
 
   const [account, setAccount] = useState<MeResponse | null>(null);
@@ -452,6 +456,7 @@ export function App({
         return;
       }
       inPasswordRecovery = true;
+      setIsRestoringSession(false);
       setPreferencesOpen(false);
       setScreen({ kind: "auth", mode: "recovery" });
     });
@@ -466,6 +471,11 @@ export function App({
       })
       .catch(() => {
         // Falha silenciosa na restauração inicial; usuário permanece deslogado.
+      })
+      .finally(() => {
+        if (active) {
+          setIsRestoringSession(false);
+        }
       });
 
     const unsubscribe = resolvedAuthClient.onAuthStateChange((session) => {
@@ -1562,6 +1572,14 @@ export function App({
       }}
     />
   );
+
+  if (isRestoringSession && !account) {
+    return (
+      <AppShell>
+        <BootLoadingScreen flavor={activeFlavor} theme={theme} />
+      </AppShell>
+    );
+  }
 
   if (account && accessToken && screen.kind === "quick-add") {
     const activeCategories = account.categories;
