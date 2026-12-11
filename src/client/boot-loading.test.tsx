@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AuthAdapterClient, AuthSession } from "./adapters/auth.ts";
 import type { ApiClient } from "./adapters/http.ts";
@@ -16,7 +16,7 @@ function createAuthClient(session: AuthSession | null): AuthAdapterClient {
       async getSession() {
         return session;
       },
-      hasPendingSession() {
+      mayRestoreSession() {
         return session !== null;
       },
       onAuthStateChange() {
@@ -45,7 +45,11 @@ function createPendingApiClient() {
   const apiClient = new Proxy(
     {},
     {
-      get() {
+      get(_target, prop) {
+        // Não finge ser uma Promise: `await apiClient` não deve travar o teste.
+        if (prop === "then") {
+          return undefined;
+        }
         return () =>
           new Promise((_, reject) => {
             rejecters.push(reject);
@@ -76,6 +80,8 @@ describe("Carregamento inicial (restauração de sessão)", () => {
     const loading = await screen.findByTestId("boot-loading");
     expect(loading).toHaveTextContent(/Entrando/i);
     expect(screen.getByRole("status")).toBe(loading);
+    // O leitor de tela anuncia só o status, não o mascote decorativo
+    expect(within(loading).queryByRole("img")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /Ver painel com exemplo/i }),
     ).not.toBeInTheDocument();

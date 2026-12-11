@@ -51,7 +51,7 @@ export interface AuthAdapterClient {
    * social na URL) que será restaurada. Usado para mostrar a tela de
    * carregamento só quando há login em andamento.
    */
-  hasPendingSession?: () => boolean;
+  mayRestoreSession?: () => boolean;
 }
 
 /** Sessão do Supabase salva no navegador (`sb-<projeto>-auth-token`) ou retorno OAuth na URL. */
@@ -197,7 +197,7 @@ export function createSupabaseAuthClient(
     (typeof window !== "undefined" ? window.location.origin : undefined);
 
   return {
-    hasPendingSession: hasStoredSupabaseSession,
+    mayRestoreSession: hasStoredSupabaseSession,
     async getSession() {
       const { data, error } = await client.auth.getSession();
       if (error) {
@@ -421,7 +421,7 @@ export class InMemoryAuthClient implements AuthAdapterClient {
     return this.currentSession;
   }
 
-  hasPendingSession(): boolean {
+  mayRestoreSession(): boolean {
     return this.currentSession !== null;
   }
 

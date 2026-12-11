@@ -208,7 +208,7 @@ export function App({
   );
   const [screen, setScreen] = useState<AppScreen>({ kind: "home" });
   const [isRestoringSession, setIsRestoringSession] = useState(
-    () => resolvedAuthClient.hasPendingSession?.() ?? false,
+    () => resolvedAuthClient.mayRestoreSession?.() ?? false,
   );
   const [demoState, setDemoState] = useState<DemoState | null>(null);
 
@@ -1588,6 +1588,10 @@ export function App({
     />
   );
 
+  const screenLoading = (
+    <BootLoadingScreen flavor={activeFlavor} theme={theme} label="Abrindo…" />
+  );
+
   if (isRestoringSession && !account) {
     return (
       <AppShell>
@@ -1604,7 +1608,7 @@ export function App({
     const activeCards =
       accountCards.length > 0 ? accountCards : ownSummaryCards;
     return (
-      <AppShell>
+      <AppShell loadingFallback={screenLoading}>
         <QuickAddScreen
           categories={activeCategories}
           cards={activeCards}
@@ -1638,7 +1642,7 @@ export function App({
 
   if (account && accessToken && screen.kind === "home") {
     return (
-      <AppShell>
+      <AppShell loadingFallback={screenLoading}>
         <TodayScreen
           today={today}
           isLoading={todayLoading}
@@ -1676,7 +1680,7 @@ export function App({
       accountCards.length > 0 ? accountCards : ownSummaryCards;
     if (screen.kind === "income") {
       return (
-        <AppShell>
+        <AppShell loadingFallback={screenLoading}>
           <IncomeScreen
             toReviewCount={today?.toReviewTotal}
             summary={monthSummary}
@@ -1790,7 +1794,7 @@ export function App({
     }
 
     return (
-      <AppShell>
+      <AppShell loadingFallback={screenLoading}>
         <PanelScreen
           toReviewCount={today?.toReviewTotal}
           summary={monthSummary}
@@ -1883,7 +1887,7 @@ export function App({
   }
 
   return (
-    <AppShell>
+    <AppShell loadingFallback={screenLoading}>
       {screen.kind === "home" && (
         <HomeScreen
           theme={theme}
