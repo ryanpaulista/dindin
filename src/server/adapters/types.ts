@@ -183,6 +183,10 @@ export interface StorageAdapter {
     userId: string,
     competencia: Competencia,
   ): Promise<Entry[]>;
+  listEntriesByCompetenciasForUsers(
+    userIds: readonly string[],
+    competencias: readonly Competencia[],
+  ): Promise<Entry[]>;
   listEntriesByDateRange(
     userIds: readonly string[],
     fromIso: string,

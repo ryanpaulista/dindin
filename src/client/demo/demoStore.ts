@@ -1213,9 +1213,17 @@ export function summarizeDemoCompetencia(
     now,
   );
 
+  const futureCompetencias = new Set<Competencia>(
+    [1, 2, 3, 4, 5, 6].map((delta) => shiftCompetencia(competencia, delta)),
+  );
+  const futureEntries = withPrev.entries.filter((entry) =>
+    futureCompetencias.has(entry.competencia),
+  );
+
   return summarizeCompetencia({
     competencia,
     entries: withPrev.entries,
+    futureEntries,
     categories: state.categories,
     cards: state.cards,
     now,

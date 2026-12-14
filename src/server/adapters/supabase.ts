@@ -121,6 +121,8 @@ interface EntryRow {
   manual_override?: boolean;
   pluggy_account_id?: string | null;
   pluggy_bill_id?: string | null;
+  installment_number?: number | null;
+  total_installments?: number | null;
   reviewed_at?: string | null;
   created_at: string;
   updated_at: string;
@@ -273,6 +275,12 @@ function mapEntryRow(row: EntryRow): Entry {
       : {}),
     ...(row.pluggy_bill_id !== undefined
       ? { pluggyBillId: row.pluggy_bill_id }
+      : {}),
+    ...(row.installment_number !== undefined
+      ? { installmentNumber: row.installment_number }
+      : {}),
+    ...(row.total_installments !== undefined
+      ? { totalInstallments: row.total_installments }
       : {}),
     ...(row.reviewed_at !== undefined ? { reviewedAt: row.reviewed_at } : {}),
     createdAt: row.created_at,
@@ -1054,6 +1062,31 @@ export class SupabaseStorageAdapter implements StorageAdapter {
     return this.attachSplitsToEntries((data ?? []).map(mapEntryRow));
   }
 
+  async listEntriesByCompetenciasForUsers(
+    userIds: readonly string[],
+    competencias: readonly Competencia[],
+  ): Promise<Entry[]> {
+    if (userIds.length === 0 || competencias.length === 0) {
+      return [];
+    }
+    const { data, error } = await this.client
+      .from("entries")
+      .select("*")
+      .in("user_id", [...userIds])
+      .in("competencia", [...competencias])
+      .order("occurred_on", { ascending: false })
+      .order("created_at", { ascending: false })
+      .returns<EntryRow[]>();
+
+    if (error) {
+      throw new Error(
+        `Falha ao listar lançamentos por competências: ${error.message}`,
+      );
+    }
+
+    return (data ?? []).map(mapEntryRow);
+  }
+
   async listEntriesByDateRange(
     userIds: readonly string[],
     fromIso: string,
@@ -1220,6 +1253,12 @@ export class SupabaseStorageAdapter implements StorageAdapter {
         ...(input.pluggyBillId !== undefined
           ? { pluggy_bill_id: input.pluggyBillId }
           : {}),
+        ...(input.installmentNumber !== undefined
+          ? { installment_number: input.installmentNumber }
+          : {}),
+        ...(input.totalInstallments !== undefined
+          ? { total_installments: input.totalInstallments }
+          : {}),
       })
       .select("*")
       .single<EntryRow>();
@@ -1298,6 +1337,8 @@ export class SupabaseStorageAdapter implements StorageAdapter {
         manual_override: input.manualOverride ?? false,
         pluggy_account_id: input.pluggyAccountId ?? null,
         pluggy_bill_id: input.pluggyBillId ?? null,
+        installment_number: input.installmentNumber ?? null,
+        total_installments: input.totalInstallments ?? null,
       }));
 
       const { data, error } = await this.client
@@ -1406,6 +1447,12 @@ export class SupabaseStorageAdapter implements StorageAdapter {
     if (patch.pluggyBillId !== undefined) {
       updatePayload["pluggy_bill_id"] = patch.pluggyBillId;
     }
+    if (patch.installmentNumber !== undefined) {
+      updatePayload["installment_number"] = patch.installmentNumber;
+    }
+    if (patch.totalInstallments !== undefined) {
+      updatePayload["total_installments"] = patch.totalInstallments;
+    }
     if (Object.keys(updatePayload).length === 0) {
       updatePayload["updated_at"] = new Date().toISOString();
     }
@@ -1493,6 +1540,14 @@ export class SupabaseStorageAdapter implements StorageAdapter {
           patch.pluggyBillId !== undefined
             ? patch.pluggyBillId
             : (existing.pluggyBillId ?? null),
+        installment_number:
+          patch.installmentNumber !== undefined
+            ? patch.installmentNumber
+            : (existing.installmentNumber ?? null),
+        total_installments:
+          patch.totalInstallments !== undefined
+            ? patch.totalInstallments
+            : (existing.totalInstallments ?? null),
       }));
 
       const { data, error } = await this.client

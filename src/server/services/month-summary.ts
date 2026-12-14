@@ -71,6 +71,9 @@ export async function buildMonthSummary(params: {
 
   const memberLabels = household ? buildMemberLabels(household.members) : {};
   const previousCompetencia = shiftCompetencia(competencia, -1);
+  const futureCompetencias: Competencia[] = [1, 2, 3, 4, 5, 6].map((delta) =>
+    shiftCompetencia(competencia, delta),
+  );
 
   const [
     categories,
@@ -78,6 +81,7 @@ export async function buildMonthSummary(params: {
     pluggyAccounts,
     entriesPerUser,
     prevEntriesPerUser,
+    futureEntries,
   ] = await Promise.all([
     targetUserIds.length > 0
       ? storage.listCategoriesForUsers(targetUserIds)
@@ -101,6 +105,12 @@ export async function buildMonthSummary(params: {
         ),
       ),
     ),
+    targetUserIds.length > 0
+      ? storage.listEntriesByCompetenciasForUsers(
+          targetUserIds,
+          futureCompetencias,
+        )
+      : Promise.resolve([]),
   ]);
 
   const entries = entriesPerUser.flat();
@@ -119,6 +129,7 @@ export async function buildMonthSummary(params: {
     competencia,
     entries,
     previousMonthEntries,
+    futureEntries,
     categories,
     cards,
     ownerScope,

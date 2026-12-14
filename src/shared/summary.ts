@@ -11,7 +11,13 @@ import type {
   MonthSummaryResponse,
   MonthSummaryStatus,
   SummaryTubeSegment,
+  UpcomingInstallmentItem,
+  UpcomingInstallmentMonth,
 } from "./domain.ts";
+import {
+  normalizeInstallmentBaseDescription,
+  stripInstallmentSuffixForDisplay,
+} from "./installments.ts";
 import { isCreditCardPaymentDescription } from "./invoice-payment.ts";
 
 const MONTH_NAMES_FULL = [
@@ -115,6 +121,7 @@ export interface SummarizeCompetenciaInput {
   competencia: Competencia;
   entries: readonly Entry[];
   previousMonthEntries?: readonly Entry[];
+  futureEntries?: readonly Entry[];
   categories: readonly Category[];
   cards: readonly Card[];
   ownerScope?: MonthOwnerScope;
@@ -175,6 +182,256 @@ function resolveMonthlyLimitForGroup(
   return sorted[0]?.monthlyLimitCents ?? null;
 }
 
+const UPCOMING_INSTALLMENTS_HORIZON = 6;
+
+type CardInstallmentEntry = Entry & {
+  cardId: string;
+  installmentNumber: number;
+  totalInstallments: number;
+};
+
+function isCardInstallmentEntry(entry: Entry): entry is CardInstallmentEntry {
+  return (
+    entry.kind === "expense" &&
+    entry.cardId !== null &&
+    entry.isIgnored !== true &&
+    typeof entry.installmentNumber === "number" &&
+    typeof entry.totalInstallments === "number" &&
+    Number.isInteger(entry.installmentNumber) &&
+    Number.isInteger(entry.totalInstallments) &&
+    entry.installmentNumber >= 1 &&
+    entry.totalInstallments >= 2 &&
+    entry.installmentNumber <= entry.totalInstallments
+  );
+}
+
+function extractPurchaseBases(entry: Entry): string[] {
+  const bases = new Set<string>();
+  const rawBase = normalizeInstallmentBaseDescription(
+    entry.originalDescription ?? entry.description,
+  );
+  if (rawBase) {
+    bases.add(rawBase);
+  }
+  const descBase = normalizeInstallmentBaseDescription(entry.description);
+  if (descBase) {
+    bases.add(descBase);
+  }
+  return Array.from(bases);
+}
+
+function buildPurchaseKey(
+  competencia: Competencia,
+  cardId: string,
+  installmentNumber: number,
+  totalInstallments: number,
+  base: string,
+): string {
+  return `${competencia}|${cardId}|${installmentNumber}/${totalInstallments}|${base}`;
+}
+
+function registerPurchaseKeys(
+  covered: Set<string>,
+  competencia: Competencia,
+  cardId: string,
+  installmentNumber: number,
+  totalInstallments: number,
+  bases: readonly string[],
+): void {
+  for (const base of bases) {
+    covered.add(
+      buildPurchaseKey(
+        competencia,
+        cardId,
+        installmentNumber,
+        totalInstallments,
+        base,
+      ),
+    );
+  }
+}
+
+function isPurchaseCovered(
+  covered: ReadonlySet<string>,
+  competencia: Competencia,
+  cardId: string,
+  installmentNumber: number,
+  totalInstallments: number,
+  bases: readonly string[],
+): boolean {
+  return bases.some((base) =>
+    covered.has(
+      buildPurchaseKey(
+        competencia,
+        cardId,
+        installmentNumber,
+        totalInstallments,
+        base,
+      ),
+    ),
+  );
+}
+
+function computeUpcomingInstallments(params: {
+  competencia: Competencia;
+  currentCardExpenses: readonly Entry[];
+  futurePool: readonly Entry[];
+  cards: readonly Card[];
+}): UpcomingInstallmentMonth[] {
+  const { competencia, currentCardExpenses, futurePool, cards } = params;
+  const cardById = new Map(cards.map((card) => [card.id, card]));
+  if (cardById.size === 0) {
+    return [];
+  }
+
+  const futureCompetencias: Competencia[] = [];
+  for (let delta = 1; delta <= UPCOMING_INSTALLMENTS_HORIZON; delta += 1) {
+    futureCompetencias.push(shiftCompetencia(competencia, delta));
+  }
+  const futureCompetenciaSet = new Set<Competencia>(futureCompetencias);
+  const lastFutureCompetencia =
+    futureCompetencias[futureCompetencias.length - 1]!;
+
+  const itemsByCompetencia = new Map<Competencia, UpcomingInstallmentItem[]>();
+  for (const comp of futureCompetencias) {
+    itemsByCompetencia.set(comp, []);
+  }
+
+  const coveredPurchases = new Set<string>();
+  const seenFutureIds = new Set<string>();
+  const realFutureInstallments: CardInstallmentEntry[] = [];
+
+  for (const entry of futurePool) {
+    if (seenFutureIds.has(entry.id)) continue;
+    if (!futureCompetenciaSet.has(entry.competencia)) continue;
+    if (!isCardInstallmentEntry(entry)) continue;
+    const card = cardById.get(entry.cardId);
+    if (!card) continue;
+
+    seenFutureIds.add(entry.id);
+    realFutureInstallments.push(entry);
+
+    const bucket = itemsByCompetencia.get(entry.competencia)!;
+    bucket.push({
+      description: entry.description,
+      cardId: card.id,
+      cardName: card.name,
+      cardColor: card.color,
+      amountCents: entry.amountCents,
+      installmentNumber: entry.installmentNumber,
+      totalInstallments: entry.totalInstallments,
+      isProjected: false,
+    });
+
+    const bases = extractPurchaseBases(entry);
+    registerPurchaseKeys(
+      coveredPurchases,
+      entry.competencia,
+      card.id,
+      entry.installmentNumber,
+      entry.totalInstallments,
+      bases,
+    );
+  }
+
+  // Projeta a partir das parcelas mais avançadas já sincronizadas em meses futuros
+  // e, em seguida, das parcelas da competência atual, evitando qualquer duplicação.
+  const sortedRealFuture = [...realFutureInstallments].sort(
+    (a, b) =>
+      b.competencia.localeCompare(a.competencia) ||
+      b.installmentNumber - a.installmentNumber,
+  );
+  const currentInstallments = currentCardExpenses.filter(
+    (entry): entry is CardInstallmentEntry =>
+      isCardInstallmentEntry(entry) && cardById.has(entry.cardId),
+  );
+
+  const projectionSources: CardInstallmentEntry[] = [
+    ...sortedRealFuture,
+    ...currentInstallments,
+  ];
+
+  for (const source of projectionSources) {
+    const remaining = source.totalInstallments - source.installmentNumber;
+    if (remaining <= 0) continue;
+    const card = cardById.get(source.cardId);
+    if (!card) continue;
+
+    const bases = extractPurchaseBases(source);
+    const displayDescription = stripInstallmentSuffixForDisplay(
+      source.description,
+    );
+
+    for (let step = 1; step <= remaining; step += 1) {
+      const targetCompetencia = shiftCompetencia(source.competencia, step);
+      if (targetCompetencia > lastFutureCompetencia) {
+        break;
+      }
+      if (!futureCompetenciaSet.has(targetCompetencia)) {
+        continue;
+      }
+      const expectedInstallmentNumber = source.installmentNumber + step;
+      if (
+        isPurchaseCovered(
+          coveredPurchases,
+          targetCompetencia,
+          card.id,
+          expectedInstallmentNumber,
+          source.totalInstallments,
+          bases,
+        )
+      ) {
+        continue;
+      }
+
+      const bucket = itemsByCompetencia.get(targetCompetencia)!;
+      bucket.push({
+        description: displayDescription,
+        cardId: card.id,
+        cardName: card.name,
+        cardColor: card.color,
+        amountCents: source.amountCents,
+        installmentNumber: expectedInstallmentNumber,
+        totalInstallments: source.totalInstallments,
+        isProjected: true,
+      });
+
+      registerPurchaseKeys(
+        coveredPurchases,
+        targetCompetencia,
+        card.id,
+        expectedInstallmentNumber,
+        source.totalInstallments,
+        bases,
+      );
+    }
+  }
+
+  const result: UpcomingInstallmentMonth[] = [];
+  for (const comp of futureCompetencias) {
+    const items = itemsByCompetencia.get(comp) ?? [];
+    if (items.length === 0) continue;
+
+    items.sort(
+      (a, b) =>
+        b.amountCents - a.amountCents ||
+        a.description.localeCompare(b.description, "pt-BR"),
+    );
+
+    const totalCents = items.reduce((sum, item) => sum + item.amountCents, 0);
+    if (totalCents > 0) {
+      result.push({
+        competencia: comp,
+        totalCents,
+        installmentCount: items.length,
+        items,
+      });
+    }
+  }
+
+  return result;
+}
+
 /**
  * Consolida em centavos inteiros o Painel do Mês de uma Competência:
  * totais de entrada/gasto, Sobra, status, segmentos do Tubo de Sobra,
@@ -184,6 +441,7 @@ export function summarizeCompetencia({
   competencia,
   entries,
   previousMonthEntries,
+  futureEntries,
   categories,
   cards,
   ownerScope = "all",
@@ -476,6 +734,15 @@ export function summarizeCompetencia({
     })
     .filter((invoice) => invoice.items.length > 0);
 
+  const upcomingInstallments = computeUpcomingInstallments({
+    competencia,
+    currentCardExpenses: allExpenseEntries.filter(
+      (entry) => entry.cardId !== null,
+    ),
+    futurePool: futureEntries ?? entries,
+    cards,
+  });
+
   return {
     competencia,
     ownerScope,
@@ -501,6 +768,7 @@ export function summarizeCompetencia({
       projectedSobraCents: sobraCents,
     },
     invoices,
+    upcomingInstallments,
     invoicePayments: {
       totalCents: invoicePaymentsCents,
       entries: invoicePaymentEntries,

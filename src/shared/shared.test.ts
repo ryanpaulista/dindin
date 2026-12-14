@@ -11,9 +11,11 @@ import {
   createCategoryRequestSchema,
   deletePluggyRuleResponseSchema,
   entrySchema,
+  extractInstallmentInfo,
   formatCompactBRL,
   formatCurrencyBRL,
   mascotFlavorSchema,
+  normalizeInstallmentBaseDescription,
   pluggyRulesListResponseSchema,
   pluggySyncRequestSchema,
   pluggySyncResponseSchema,
@@ -920,5 +922,383 @@ describe("Domínio compartilhado (src/shared)", () => {
         percentOfExpenses: 40,
       }),
     ]);
+  });
+
+  it("extrai informações de parcela via metadados Pluggy ou fallback na descrição e rejeita falsos positivos", () => {
+    // Prioridade 1: metadados Pluggy válidos prevalecem sobre a descrição
+    expect(
+      extractInstallmentInfo({
+        metadata: { installmentNumber: 2, totalInstallments: 6 },
+        description: "LOJA XYZ 01/03",
+      }),
+    ).toEqual({ installmentNumber: 2, totalInstallments: 6 });
+
+    // Metadados inválidos caem para fallback na descrição
+    expect(
+      extractInstallmentInfo({
+        metadata: { installmentNumber: 1, totalInstallments: 1 },
+        description: "AMAZON PARC 3/10",
+      }),
+    ).toEqual({ installmentNumber: 3, totalInstallments: 10 });
+
+    // Padrões brasileiros na descrição
+    expect(
+      extractInstallmentInfo({ description: "LOJA XYZ 02/06" }),
+    ).toEqual({ installmentNumber: 2, totalInstallments: 6 });
+    expect(
+      extractInstallmentInfo({ description: "AMAZON PARC 3/10" }),
+    ).toEqual({ installmentNumber: 3, totalInstallments: 10 });
+    expect(
+      extractInstallmentInfo({ description: "KABUM (04/12)" }),
+    ).toEqual({ installmentNumber: 4, totalInstallments: 12 });
+    expect(
+      extractInstallmentInfo({ description: "MAGALU - 2/6" }),
+    ).toEqual({ installmentNumber: 2, totalInstallments: 6 });
+    expect(
+      extractInstallmentInfo({ description: "PARCELA 01 DE 05" }),
+    ).toEqual({ installmentNumber: 1, totalInstallments: 5 });
+    expect(
+      extractInstallmentInfo({ description: "MERCADO LIVRE 3 DE 6" }),
+    ).toEqual({ installmentNumber: 3, totalInstallments: 6 });
+
+    // Rejeição de falsos positivos: datas e números inválidos
+    expect(
+      extractInstallmentInfo({ description: "COMPRA 12/05/2026" }),
+    ).toBeNull();
+    expect(
+      extractInstallmentInfo({ description: "PAGAMENTO 02/05/26" }),
+    ).toBeNull();
+    expect(
+      extractInstallmentInfo({ description: "COMPRA EM 02/06" }),
+    ).toBeNull();
+    expect(
+      extractInstallmentInfo({ description: "LOJA XYZ 05/03" }),
+    ).toBeNull();
+    expect(
+      extractInstallmentInfo({ description: "LOJA XYZ 01/01" }),
+    ).toBeNull();
+    expect(
+      extractInstallmentInfo({ description: "LOJA XYZ 02/65" }),
+    ).toBeNull();
+    expect(
+      extractInstallmentInfo({ description: "LOJA XYZ 00/06" }),
+    ).toBeNull();
+    expect(
+      extractInstallmentInfo({ description: "RESTAURANTE 24/7" }),
+    ).toBeNull();
+    expect(
+      extractInstallmentInfo({ description: "Supermercado Carrefour" }),
+    ).toBeNull();
+
+    // Normalização da descrição base para deduplicação entre meses
+    expect(normalizeInstallmentBaseDescription("LOJA XYZ 02/06")).toBe(
+      normalizeInstallmentBaseDescription("LOJA XYZ 03/06"),
+    );
+    expect(normalizeInstallmentBaseDescription("KABUM (04/12)")).toBe(
+      normalizeInstallmentBaseDescription("KaBuM (05/12)"),
+    );
+    expect(normalizeInstallmentBaseDescription("MAGALU - 2/6")).toBe(
+      normalizeInstallmentBaseDescription("MAGALU - 3/6"),
+    );
+    expect(normalizeInstallmentBaseDescription("AMAZON PARC 3/10")).toBe(
+      normalizeInstallmentBaseDescription("Amazon"),
+    );
+    expect(
+      normalizeInstallmentBaseDescription("Loja ABC PARCELA 01 DE 05"),
+    ).toBe(normalizeInstallmentBaseDescription("Loja ABC PARCELA 02 DE 05"));
+  });
+
+  it("projeta upcomingInstallments para até 6 meses futuros, respeita término e deduplica parcelas reais sincronizadas", () => {
+    const ts = "2026-12-10T10:00:00.000Z";
+    const lazer: Category = {
+      id: "cat-lazer",
+      userId: "user-1",
+      name: "Lazer",
+      icon: "sparkles",
+      flavor: "acai",
+      isDefault: true,
+      sortOrder: 0,
+      monthlyLimitCents: null,
+      createdAt: ts,
+      updatedAt: ts,
+    };
+    const nubank: Card = {
+      id: "card-nu",
+      userId: "user-1",
+      name: "Nubank",
+      color: "acai",
+      createdAt: ts,
+      updatedAt: ts,
+    };
+    const itau: Card = {
+      id: "card-itau",
+      userId: "user-1",
+      name: "Itaú",
+      color: "maracuja",
+      createdAt: ts,
+      updatedAt: ts,
+    };
+
+    const currentEntries: Entry[] = [
+      // 2/6 -> projeta 3/6 (2027-01, mas já existe real em futureEntries!), 4/6 (2027-02), 5/6 (2027-03), 6/6 (2027-04)
+      {
+        id: "ent-notebook-2",
+        userId: "user-1",
+        kind: "expense",
+        amountCents: 50000,
+        occurredOn: "2026-12-08",
+        competencia: "2026-12",
+        description: "Notebook Dell 02/06",
+        originalDescription: "LOJA DELL 02/06",
+        categoryId: lazer.id,
+        cardId: nubank.id,
+        recurrenceId: null,
+        recurrenceMonth: null,
+        installmentNumber: 2,
+        totalInstallments: 6,
+        createdAt: ts,
+        updatedAt: ts,
+      },
+      // 5/6 -> só projeta 1 mês (6/6 em 2027-01)
+      {
+        id: "ent-fone-5",
+        userId: "user-1",
+        kind: "expense",
+        amountCents: 15000,
+        occurredOn: "2026-12-09",
+        competencia: "2026-12",
+        description: "Fone Bluetooth",
+        categoryId: lazer.id,
+        cardId: itau.id,
+        recurrenceId: null,
+        recurrenceMonth: null,
+        installmentNumber: 5,
+        totalInstallments: 6,
+        createdAt: ts,
+        updatedAt: ts,
+      },
+      // 6/6 -> última parcela, não projeta nada
+      {
+        id: "ent-mouse-6",
+        userId: "user-1",
+        kind: "expense",
+        amountCents: 8000,
+        occurredOn: "2026-12-09",
+        competencia: "2026-12",
+        description: "Mouse 6/6",
+        categoryId: lazer.id,
+        cardId: itau.id,
+        recurrenceId: null,
+        recurrenceMonth: null,
+        installmentNumber: 6,
+        totalInstallments: 6,
+        createdAt: ts,
+        updatedAt: ts,
+      },
+      // 2/12 -> projeta até +6 meses (2027-01 .. 2027-06, ou seja 3/12 .. 8/12)
+      {
+        id: "ent-geladeira-2",
+        userId: "user-1",
+        kind: "expense",
+        amountCents: 30000,
+        occurredOn: "2026-12-05",
+        competencia: "2026-12",
+        description: "Geladeira",
+        categoryId: lazer.id,
+        cardId: nubank.id,
+        recurrenceId: null,
+        recurrenceMonth: null,
+        installmentNumber: 2,
+        totalInstallments: 12,
+        createdAt: ts,
+        updatedAt: ts,
+      },
+      // Ignorado -> não deve projetar
+      {
+        id: "ent-ignorado",
+        userId: "user-1",
+        kind: "expense",
+        amountCents: 99900,
+        occurredOn: "2026-12-05",
+        competencia: "2026-12",
+        description: "Cancelado 1/4",
+        categoryId: lazer.id,
+        cardId: nubank.id,
+        recurrenceId: null,
+        recurrenceMonth: null,
+        isIgnored: true,
+        installmentNumber: 1,
+        totalInstallments: 4,
+        createdAt: ts,
+        updatedAt: ts,
+      },
+    ];
+
+    const futureEntries: Entry[] = [
+      // Parcela real 3/6 do Notebook já sincronizada em 2027-01 -> não pode duplicar com a projeção de 2/6
+      {
+        id: "ent-notebook-3-real",
+        userId: "user-1",
+        kind: "expense",
+        amountCents: 50000,
+        occurredOn: "2027-01-08",
+        competencia: "2027-01",
+        description: "LOJA DELL 03/06",
+        originalDescription: "LOJA DELL 03/06",
+        categoryId: lazer.id,
+        cardId: nubank.id,
+        recurrenceId: null,
+        recurrenceMonth: null,
+        installmentNumber: 3,
+        totalInstallments: 6,
+        createdAt: ts,
+        updatedAt: ts,
+      },
+    ];
+
+    const summary = summarizeCompetencia({
+      competencia: "2026-12",
+      entries: currentEntries,
+      futureEntries,
+      categories: [lazer],
+      cards: [nubank, itau],
+      now: new Date("2026-12-15T12:00:00.000Z"),
+    });
+
+    // 6 meses futuros: 2027-01 até 2027-06
+    expect(summary.upcomingInstallments.map((m) => m.competencia)).toEqual([
+      "2027-01",
+      "2027-02",
+      "2027-03",
+      "2027-04",
+      "2027-05",
+      "2027-06",
+    ]);
+
+    // 2027-01: Notebook 3/6 (REAL, sem duplicata), Geladeira 3/12 (projetada), Fone 6/6 (projetada) -> ordenado por valor desc
+    const jan = summary.upcomingInstallments[0]!;
+    expect(jan.installmentCount).toBe(3);
+    expect(jan.totalCents).toBe(50000 + 30000 + 15000);
+    expect(jan.items).toEqual([
+      expect.objectContaining({
+        cardId: nubank.id,
+        cardName: "Nubank",
+        cardColor: "acai",
+        amountCents: 50000,
+        installmentNumber: 3,
+        totalInstallments: 6,
+        isProjected: false,
+      }),
+      expect.objectContaining({
+        description: "Geladeira",
+        cardId: nubank.id,
+        amountCents: 30000,
+        installmentNumber: 3,
+        totalInstallments: 12,
+        isProjected: true,
+      }),
+      expect.objectContaining({
+        description: "Fone Bluetooth",
+        cardId: itau.id,
+        cardName: "Itaú",
+        cardColor: "maracuja",
+        amountCents: 15000,
+        installmentNumber: 6,
+        totalInstallments: 6,
+        isProjected: true,
+      }),
+    ]);
+
+    // 2027-02: Notebook 4/6 (projetada uma única vez) + Geladeira 4/12 (Fone acabou em Jan)
+    const feb = summary.upcomingInstallments[1]!;
+    expect(feb.installmentCount).toBe(2);
+    expect(feb.totalCents).toBe(50000 + 30000);
+    expect(feb.items.map((i) => `${i.installmentNumber}/${i.totalInstallments}`)).toEqual([
+      "4/6",
+      "4/12",
+    ]);
+
+    // 2027-04: Notebook 6/6 + Geladeira 6/12
+    const apr = summary.upcomingInstallments[3]!;
+    expect(apr.installmentCount).toBe(2);
+    expect(apr.totalCents).toBe(80000);
+
+    // 2027-05 e 2027-06: apenas Geladeira (7/12 e 8/12)
+    expect(summary.upcomingInstallments[4]).toMatchObject({
+      competencia: "2027-05",
+      installmentCount: 1,
+      totalCents: 30000,
+    });
+    expect(summary.upcomingInstallments[5]).toMatchObject({
+      competencia: "2027-06",
+      installmentCount: 1,
+      totalCents: 30000,
+    });
+
+    // Quando só há uma parcela 5/6, retorna apenas 1 mês futuro (omite meses zerados)
+    const shortSummary = summarizeCompetencia({
+      competencia: "2026-12",
+      entries: [currentEntries[1]!],
+      categories: [lazer],
+      cards: [itau],
+      now: new Date("2026-12-15T12:00:00.000Z"),
+    });
+    expect(shortSummary.upcomingInstallments).toHaveLength(1);
+    expect(shortSummary.upcomingInstallments[0]?.competencia).toBe("2027-01");
+    expect(shortSummary.upcomingInstallments[0]?.totalCents).toBe(15000);
+
+    // Duas compras distintas na mesma loja e mesmo total de parcelas (2/6 e 1/6) não colidem na projeção
+    const sameMerchantSummary = summarizeCompetencia({
+      competencia: "2026-12",
+      entries: [
+        {
+          id: "ent-amazon-a",
+          userId: "user-1",
+          kind: "expense",
+          amountCents: 10000,
+          occurredOn: "2026-12-02",
+          competencia: "2026-12",
+          description: "AMAZON 02/06",
+          categoryId: lazer.id,
+          cardId: nubank.id,
+          recurrenceId: null,
+          recurrenceMonth: null,
+          installmentNumber: 2,
+          totalInstallments: 6,
+          createdAt: ts,
+          updatedAt: ts,
+        },
+        {
+          id: "ent-amazon-b",
+          userId: "user-1",
+          kind: "expense",
+          amountCents: 25000,
+          occurredOn: "2026-12-10",
+          competencia: "2026-12",
+          description: "AMAZON 01/06",
+          categoryId: lazer.id,
+          cardId: nubank.id,
+          recurrenceId: null,
+          recurrenceMonth: null,
+          installmentNumber: 1,
+          totalInstallments: 6,
+          createdAt: ts,
+          updatedAt: ts,
+        },
+      ],
+      categories: [lazer],
+      cards: [nubank],
+      now: new Date("2026-12-15T12:00:00.000Z"),
+    });
+    expect(sameMerchantSummary.upcomingInstallments[0]).toMatchObject({
+      competencia: "2027-01",
+      installmentCount: 2,
+      totalCents: 35000,
+    });
+    expect(
+      sameMerchantSummary.upcomingInstallments[0]?.items.map(
+        (i) => `${i.installmentNumber}/${i.totalInstallments}`,
+      ),
+    ).toEqual(["2/6", "3/6"]);
   });
 });

@@ -1024,6 +1024,16 @@ export function IncomeScreen({
                                               <span className="truncate text-[13px] font-semibold text-ink">
                                                 {entry.description}
                                               </span>
+                                              {entry.installmentNumber != null &&
+                                                entry.totalInstallments != null && (
+                                                  <span
+                                                    data-testid="installment-badge"
+                                                    className="shrink-0 rounded-full bg-surface-frost px-2 py-0.5 text-[10px] font-semibold text-ink-muted tabular-nums"
+                                                  >
+                                                    {entry.installmentNumber}/
+                                                    {entry.totalInstallments}
+                                                  </span>
+                                                )}
                                               {ownerLabel && (
                                                 <span className="inline-flex shrink-0 items-center rounded-full bg-surface-frost px-2 py-0.5 text-[10px] font-semibold text-ink-muted">
                                                   {ownerLabel}

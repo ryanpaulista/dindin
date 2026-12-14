@@ -136,6 +136,10 @@ export interface Entry {
   manualOverride?: boolean;
   pluggyAccountId?: string | null;
   pluggyBillId?: string | null;
+  /** Posição da parcela atual (1..totalInstallments) em compras parceladas no cartão. */
+  installmentNumber?: number | null;
+  /** Quantidade total de parcelas (>= 2) em compras parceladas no cartão. */
+  totalInstallments?: number | null;
   /** Quando o usuário revisou um Lançamento a revisar (ver GLOSSARY.md). */
   reviewedAt?: string | null;
   /** Divisão opcional do gasto entre 2+ Categorias (ver GLOSSARY.md). */
@@ -254,6 +258,8 @@ export interface CreateEntryInput {
   manualOverride?: boolean;
   pluggyAccountId?: string | null;
   pluggyBillId?: string | null;
+  installmentNumber?: number | null;
+  totalInstallments?: number | null;
 }
 
 export interface CreateRecurrenceInput {
@@ -476,6 +482,8 @@ export const entrySchema = z.object({
   manualOverride: z.boolean().optional(),
   pluggyAccountId: z.string().nullable().optional(),
   pluggyBillId: z.string().nullable().optional(),
+  installmentNumber: z.number().int().min(1).nullable().optional(),
+  totalInstallments: z.number().int().min(2).nullable().optional(),
   /** Quando o usuário revisou um Lançamento a revisar (ver GLOSSARY.md). */
   reviewedAt: z.string().nullable().optional(),
   /** Divisão opcional do gasto entre 2+ Categorias (ver GLOSSARY.md). */
@@ -642,6 +650,8 @@ export interface UpdateEntryStoragePatch {
   manualOverride?: boolean;
   pluggyAccountId?: string | null;
   pluggyBillId?: string | null;
+  installmentNumber?: number | null;
+  totalInstallments?: number | null;
   reviewedAt?: string | null;
 }
 
@@ -771,6 +781,32 @@ export type InvoicePaymentsSummary = z.infer<
   typeof invoicePaymentsSummarySchema
 >;
 
+export const upcomingInstallmentItemSchema = z.object({
+  description: z.string(),
+  cardId: z.string(),
+  cardName: z.string(),
+  cardColor: cardColorSchema,
+  amountCents: amountCentsSchema,
+  installmentNumber: z.number().int().min(1),
+  totalInstallments: z.number().int().min(2),
+  isProjected: z.boolean(),
+});
+
+export type UpcomingInstallmentItem = z.infer<
+  typeof upcomingInstallmentItemSchema
+>;
+
+export const upcomingInstallmentMonthSchema = z.object({
+  competencia: competenciaSchema,
+  totalCents: z.number().int().nonnegative(),
+  installmentCount: z.number().int().nonnegative(),
+  items: z.array(upcomingInstallmentItemSchema),
+});
+
+export type UpcomingInstallmentMonth = z.infer<
+  typeof upcomingInstallmentMonthSchema
+>;
+
 export const closingSummarySchema = z.object({
   dailyAverageCents: z.number().int().nonnegative(),
   committedPercent: z.number().int().nonnegative(),
@@ -806,6 +842,7 @@ export const monthSummaryResponseSchema = z.object({
   categoryBreakdown: z.array(categoryBreakdownItemSchema),
   closing: closingSummarySchema,
   invoices: z.array(invoiceSummarySchema),
+  upcomingInstallments: z.array(upcomingInstallmentMonthSchema).default([]),
   invoicePayments: invoicePaymentsSummarySchema.default({
     totalCents: 0,
     entries: [],
