@@ -181,6 +181,7 @@ export function createCategoriesRoutes(): Hono<AppBindings> {
           flavor: parsed.data.flavor,
           isDefault: false,
           sortOrder: maxSortOrder + 1,
+          monthlyLimitCents: parsed.data.monthlyLimitCents ?? null,
         },
       ],
       now,

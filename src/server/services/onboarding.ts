@@ -81,6 +81,9 @@ export async function ensureUserOnboarding(
       ...(user.displayName !== undefined ? { displayName: user.displayName } : {}),
     },
     profile,
-    categories,
+    categories: categories.map((cat) => ({
+      ...cat,
+      monthlyLimitCents: cat.monthlyLimitCents ?? null,
+    })),
   };
 }

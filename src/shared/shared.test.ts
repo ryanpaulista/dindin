@@ -8,6 +8,7 @@ import {
   categoryFlavorSchema,
   clampDayToCompetencia,
   competenciaSchema,
+  createCategoryRequestSchema,
   deletePluggyRuleResponseSchema,
   entrySchema,
   formatCompactBRL,
@@ -18,6 +19,7 @@ import {
   pluggySyncResponseSchema,
   splitCurrencyParts,
   summarizeCompetencia,
+  updateCategoryRequestSchema,
   updateEntryRequestSchema,
   type Card,
   type Category,
@@ -304,7 +306,13 @@ describe("Domínio compartilhado (src/shared)", () => {
     expect(summary.invoices).toHaveLength(1);
     expect(summary.invoices[0]?.totalCents).toBe(90000);
     expect(summary.invoices[0]?.categoryBreakdown).toEqual([
-      { category: mercado, amountCents: 90000, percentOfExpenses: 100 },
+      {
+        category: { ...mercado, monthlyLimitCents: null },
+        amountCents: 90000,
+        percentOfExpenses: 100,
+        monthlyLimitCents: null,
+        limitUsagePercent: null,
+      },
     ]);
     expect(summary.categoryBreakdown).toHaveLength(1);
     expect(summary.categoryBreakdown[0]?.amountCents).toBe(150000);
@@ -473,5 +481,210 @@ describe("Domínio compartilhado (src/shared)", () => {
         deletedRuleId: "rule-1",
       }).success,
     ).toBe(true);
+  });
+
+  it("valida monthlyLimitCents em criação/edição de categoria e calcula teto único no resumo (individual e casal)", () => {
+    expect(
+      createCategoryRequestSchema.safeParse({
+        name: "Mercado",
+        icon: "shopping-cart",
+        flavor: "maracuja",
+        monthlyLimitCents: 100000,
+      }).success,
+    ).toBe(true);
+    expect(
+      createCategoryRequestSchema.safeParse({
+        name: "Mercado",
+        icon: "shopping-cart",
+        flavor: "maracuja",
+        monthlyLimitCents: null,
+      }).success,
+    ).toBe(true);
+    expect(
+      createCategoryRequestSchema.safeParse({
+        name: "Mercado",
+        icon: "shopping-cart",
+        flavor: "maracuja",
+        monthlyLimitCents: 0,
+      }).success,
+    ).toBe(false);
+    expect(
+      createCategoryRequestSchema.safeParse({
+        name: "Mercado",
+        icon: "shopping-cart",
+        flavor: "maracuja",
+        monthlyLimitCents: -500,
+      }).success,
+    ).toBe(false);
+    expect(
+      createCategoryRequestSchema.safeParse({
+        name: "Mercado",
+        icon: "shopping-cart",
+        flavor: "maracuja",
+        monthlyLimitCents: 12.5,
+      }).success,
+    ).toBe(false);
+
+    expect(
+      updateCategoryRequestSchema.safeParse({ monthlyLimitCents: 80000 })
+        .success,
+    ).toBe(true);
+    expect(
+      updateCategoryRequestSchema.safeParse({ monthlyLimitCents: null })
+        .success,
+    ).toBe(true);
+    expect(
+      updateCategoryRequestSchema.safeParse({ monthlyLimitCents: 0 }).success,
+    ).toBe(false);
+
+    const ryanMercado: Category = {
+      id: "cat-ryan-mercado",
+      userId: "user-ryan",
+      name: "Mercado",
+      icon: "shopping-cart",
+      flavor: "maracuja",
+      isDefault: true,
+      sortOrder: 1,
+      monthlyLimitCents: 100000,
+      createdAt: "2026-12-01T10:00:00.000Z",
+      updatedAt: "2026-12-02T10:00:00.000Z",
+    };
+    const juliaMercado: Category = {
+      id: "cat-julia-mercado",
+      userId: "user-julia",
+      name: "Mercado",
+      icon: "shopping-cart",
+      flavor: "maracuja",
+      isDefault: true,
+      sortOrder: 1,
+      monthlyLimitCents: 120000,
+      createdAt: "2026-12-01T10:00:00.000Z",
+      updatedAt: "2026-12-05T10:00:00.000Z",
+    };
+    const ryanLazerZero: Category = {
+      id: "cat-ryan-lazer",
+      userId: "user-ryan",
+      name: "Lazer",
+      icon: "sparkles",
+      flavor: "acai",
+      isDefault: true,
+      sortOrder: 3,
+      monthlyLimitCents: 50000,
+      createdAt: "2026-12-01T10:00:00.000Z",
+      updatedAt: "2026-12-01T10:00:00.000Z",
+    };
+    const ryanTransporte: Category = {
+      id: "cat-ryan-transp",
+      userId: "user-ryan",
+      name: "Transporte",
+      icon: "car",
+      flavor: "ceu",
+      isDefault: true,
+      sortOrder: 2,
+      monthlyLimitCents: 30000,
+      createdAt: "2026-12-01T10:00:00.000Z",
+      updatedAt: "2026-12-05T10:00:00.000Z",
+    };
+    const juliaTransporte: Category = {
+      id: "cat-julia-transp",
+      userId: "user-julia",
+      name: "Transporte",
+      icon: "car",
+      flavor: "ceu",
+      isDefault: true,
+      sortOrder: 2,
+      monthlyLimitCents: 40000,
+      createdAt: "2026-12-01T10:00:00.000Z",
+      updatedAt: "2026-12-05T10:00:00.000Z",
+    };
+
+    const entries: Entry[] = [
+      {
+        id: "e-1",
+        userId: "user-ryan",
+        kind: "expense",
+        amountCents: 90000,
+        occurredOn: "2026-12-05",
+        competencia: "2026-12",
+        description: "Supermercado Ryan",
+        categoryId: ryanMercado.id,
+        cardId: null,
+        recurrenceId: null,
+        recurrenceMonth: null,
+        createdAt: "2026-12-05T10:00:00.000Z",
+        updatedAt: "2026-12-05T10:00:00.000Z",
+      },
+      {
+        id: "e-2",
+        userId: "user-julia",
+        kind: "expense",
+        amountCents: 60000,
+        occurredOn: "2026-12-06",
+        competencia: "2026-12",
+        description: "Feira Julia",
+        categoryId: juliaMercado.id,
+        cardId: null,
+        recurrenceId: null,
+        recurrenceMonth: null,
+        createdAt: "2026-12-06T10:00:00.000Z",
+        updatedAt: "2026-12-06T10:00:00.000Z",
+      },
+      {
+        id: "e-3",
+        userId: "user-ryan",
+        kind: "expense",
+        amountCents: 15000,
+        occurredOn: "2026-12-07",
+        competencia: "2026-12",
+        description: "Combustível",
+        categoryId: ryanTransporte.id,
+        cardId: null,
+        recurrenceId: null,
+        recurrenceMonth: null,
+        createdAt: "2026-12-07T10:00:00.000Z",
+        updatedAt: "2026-12-07T10:00:00.000Z",
+      },
+    ];
+
+    const coupleSummary = summarizeCompetencia({
+      competencia: "2026-12",
+      entries,
+      categories: [
+        ryanMercado,
+        juliaMercado,
+        ryanLazerZero,
+        ryanTransporte,
+        juliaTransporte,
+      ],
+      cards: [],
+      ownerScope: "all",
+      preferredOwnerUserId: "user-ryan",
+      now: new Date("2026-12-10T12:00:00.000Z"),
+    });
+
+    // Lazer com teto e R$ 0 gasto NÃO aparece no breakdown
+    expect(
+      coupleSummary.categoryBreakdown.find((i) => i.category.name === "Lazer"),
+    ).toBeUndefined();
+
+    // Mercado no casal: soma 900 + 600 = 1500, teto único mais recente (Julia = 1200, nunca 2200) -> 125%
+    const mercadoItem = coupleSummary.categoryBreakdown.find(
+      (i) => i.category.name === "Mercado",
+    );
+    expect(mercadoItem).toMatchObject({
+      amountCents: 150000,
+      monthlyLimitCents: 120000,
+      limitUsagePercent: 125,
+    });
+
+    // Transporte no casal com empate em updatedAt: prefere preferredOwnerUserId (Ryan = 300) -> 50%
+    const transpItem = coupleSummary.categoryBreakdown.find(
+      (i) => i.category.name === "Transporte",
+    );
+    expect(transpItem).toMatchObject({
+      amountCents: 15000,
+      monthlyLimitCents: 30000,
+      limitUsagePercent: 50,
+    });
   });
 });

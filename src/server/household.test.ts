@@ -533,4 +533,168 @@ describe("Seam 1 · Visão de Casal: Households e Filtro (?owner=all|me|partner)
     });
     expect(partnerDelete.status).toBe(200);
   });
+
+  it("aplica um único teto compartilhado na visão Casal (nunca soma em dobro) e preserva tetos individuais em me/partner", async () => {
+    let currentTime = new Date("2026-12-01T10:00:00.000Z");
+    const authAdapter = new InMemoryAuthAdapter();
+    const storageAdapter = new InMemoryStorageAdapter();
+    authAdapter.registerToken("token-ryan", {
+      id: "user-ryan",
+      email: "ryan@dindin.app",
+      displayName: "Ryan",
+    });
+    authAdapter.registerToken("token-julia", {
+      id: "user-julia",
+      email: "julia@dindin.app",
+      displayName: "Julia",
+    });
+    const app = createApp({
+      authAdapter,
+      storageAdapter,
+      now: () => currentTime,
+    });
+
+    // Forma casal
+    const createHh = await app.request("/api/household", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer token-ryan",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ name: "Casa" }),
+    });
+    const { household } = (await createHh.json()) as {
+      household: { inviteCode: string };
+    };
+    await app.request("/api/household/join", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer token-julia",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ inviteCode: household.inviteCode }),
+    });
+
+    const ryanMe = (await (
+      await app.request("/api/me", {
+        headers: { Authorization: "Bearer token-ryan" },
+      })
+    ).json()) as { categories: Array<{ id: string; name: string }> };
+    const juliaMe = (await (
+      await app.request("/api/me", {
+        headers: { Authorization: "Bearer token-julia" },
+      })
+    ).json()) as { categories: Array<{ id: string; name: string }> };
+
+    const ryanMercadoId = ryanMe.categories.find((c) => c.name === "Mercado")!.id;
+    const juliaMercadoId = juliaMe.categories.find(
+      (c) => c.name === "Mercado",
+    )!.id;
+
+    // Ryan define teto de R$ 1.000 em 02/12
+    currentTime = new Date("2026-12-02T10:00:00.000Z");
+    await app.request(`/api/categories/${ryanMercadoId}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: "Bearer token-ryan",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ monthlyLimitCents: 100000 }),
+    });
+
+    // Julia define teto mais recente de R$ 1.200 em 04/12
+    currentTime = new Date("2026-12-04T10:00:00.000Z");
+    await app.request(`/api/categories/${juliaMercadoId}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: "Bearer token-julia",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ monthlyLimitCents: 120000 }),
+    });
+
+    // Ryan gasta R$ 800, Julia gasta R$ 700 (soma casal = R$ 1.500)
+    currentTime = new Date("2026-12-06T12:00:00.000Z");
+    await app.request("/api/entries", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer token-ryan",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        kind: "expense",
+        amountCents: 80000,
+        occurredOn: "2026-12-06",
+        categoryId: ryanMercadoId,
+        description: "Supermercado Ryan",
+      }),
+    });
+    await app.request("/api/entries", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer token-julia",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        kind: "expense",
+        amountCents: 70000,
+        occurredOn: "2026-12-06",
+        categoryId: juliaMercadoId,
+        description: "Supermercado Julia",
+      }),
+    });
+
+    // Casal (?owner=all): teto único mais recente (120000, NUNCA 220000) contra soma 150000 -> 125%
+    const coupleRes = await app.request("/api/months/2026-12?owner=all", {
+      headers: { Authorization: "Bearer token-ryan" },
+    });
+    const coupleBody = (await coupleRes.json()) as {
+      categoryBreakdown: Array<{
+        category: { name: string };
+        amountCents: number;
+        monthlyLimitCents: number | null;
+        limitUsagePercent: number | null;
+      }>;
+    };
+    expect(coupleBody.categoryBreakdown[0]).toMatchObject({
+      category: { name: "Mercado" },
+      amountCents: 150000,
+      monthlyLimitCents: 120000,
+      limitUsagePercent: 125,
+    });
+
+    // Individual (?owner=me): usa o teto de Ryan (100000) contra gasto de Ryan (80000) -> 80%
+    const meRes = await app.request("/api/months/2026-12?owner=me", {
+      headers: { Authorization: "Bearer token-ryan" },
+    });
+    const meBody = (await meRes.json()) as {
+      categoryBreakdown: Array<{
+        amountCents: number;
+        monthlyLimitCents: number | null;
+        limitUsagePercent: number | null;
+      }>;
+    };
+    expect(meBody.categoryBreakdown[0]).toMatchObject({
+      amountCents: 80000,
+      monthlyLimitCents: 100000,
+      limitUsagePercent: 80,
+    });
+
+    // Individual (?owner=partner): usa o teto de Julia (120000) contra gasto de Julia (70000) -> 58%
+    const partnerRes = await app.request("/api/months/2026-12?owner=partner", {
+      headers: { Authorization: "Bearer token-ryan" },
+    });
+    const partnerBody = (await partnerRes.json()) as {
+      categoryBreakdown: Array<{
+        amountCents: number;
+        monthlyLimitCents: number | null;
+        limitUsagePercent: number | null;
+      }>;
+    };
+    expect(partnerBody.categoryBreakdown[0]).toMatchObject({
+      amountCents: 70000,
+      monthlyLimitCents: 120000,
+      limitUsagePercent: 58,
+    });
+  });
 });

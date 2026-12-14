@@ -253,7 +253,10 @@ export class InMemoryStorageAdapter implements StorageAdapter {
     return Array.from(this.categories.values())
       .filter((category) => allowed.has(category.userId))
       .sort((a, b) => a.sortOrder - b.sortOrder)
-      .map((category) => ({ ...category }));
+      .map((category) => ({
+        ...category,
+        monthlyLimitCents: category.monthlyLimitCents ?? null,
+      }));
   }
 
   async createCategories(
@@ -287,6 +290,7 @@ export class InMemoryStorageAdapter implements StorageAdapter {
         flavor: input.flavor,
         isDefault: input.isDefault,
         sortOrder: input.sortOrder,
+        monthlyLimitCents: input.monthlyLimitCents ?? null,
         createdAt: timestamp,
         updatedAt: timestamp,
       };
@@ -338,6 +342,10 @@ export class InMemoryStorageAdapter implements StorageAdapter {
       name: nextName,
       icon: patch.icon ?? existing.icon,
       flavor: patch.flavor ?? existing.flavor,
+      monthlyLimitCents:
+        patch.monthlyLimitCents !== undefined
+          ? patch.monthlyLimitCents
+          : (existing.monthlyLimitCents ?? null),
       updatedAt: now.toISOString(),
     };
     this.categories.set(categoryId, updated);

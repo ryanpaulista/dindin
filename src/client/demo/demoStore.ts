@@ -80,6 +80,7 @@ function buildDefaultCategories(): Category[] {
     flavor: seed.flavor,
     isDefault: true,
     sortOrder: seed.sortOrder,
+    monthlyLimitCents: null,
     createdAt: SEED_TIMESTAMP,
     updatedAt: SEED_TIMESTAMP,
   }));
@@ -1243,6 +1244,7 @@ export function createDemoCategory(
     flavor: parsed.data.flavor,
     isDefault: false,
     sortOrder: maxSortOrder + 1,
+    monthlyLimitCents: parsed.data.monthlyLimitCents ?? null,
     createdAt: timestamp,
     updatedAt: timestamp,
   };
@@ -1292,6 +1294,10 @@ export function updateDemoCategory(
     name: parsed.data.name ?? existing.name,
     icon: parsed.data.icon ?? existing.icon,
     flavor: parsed.data.flavor ?? existing.flavor,
+    monthlyLimitCents:
+      parsed.data.monthlyLimitCents !== undefined
+        ? parsed.data.monthlyLimitCents
+        : (existing.monthlyLimitCents ?? null),
     updatedAt: now.toISOString(),
   };
 
@@ -1377,6 +1383,7 @@ export function deleteDemoCategory(
         flavor: "cupuacu",
         isDefault: false,
         sortOrder: maxSortOrder + 1,
+        monthlyLimitCents: null,
         createdAt: timestamp,
         updatedAt: timestamp,
       };
@@ -1412,9 +1419,14 @@ export function deleteDemoCategory(
 
   categories = categories.filter((cat) => cat.id !== categoryId);
 
+  const normalizedCategories = categories.map((cat) => ({
+    ...cat,
+    monthlyLimitCents: cat.monthlyLimitCents ?? null,
+  }));
+
   const nextState = saveDemoState(storage, {
     ...state,
-    categories,
+    categories: normalizedCategories,
     entries,
     recurrences,
   });
@@ -1425,7 +1437,7 @@ export function deleteDemoCategory(
       deletedCategoryId: categoryId,
       reassignedToCategoryId: resolvedTargetId,
       movedEntriesCount,
-      categories,
+      categories: normalizedCategories,
     },
   };
 }

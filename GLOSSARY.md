@@ -40,6 +40,10 @@ _Avoid_: Gráfico de progresso, barra de orçamento
 Um agrupamento temático de gastos do usuário — iniciado com as cinco padrão (Moradia, Mercado, Transporte, Lazer e Assinaturas) — identificado por nome, ícone e **Sabor**.
 _Avoid_: Tag, etiqueta, centro de custo
 
+**Teto de categoria**:
+Um limite mensal opcional em centavos definido em uma **Categoria** para acompanhar o ritmo de gastos da **Competência** no Painel — na visão **Casal**, um único teto compartilhado é comparado contra a soma dos gastos dos dois membros.
+_Avoid_: Orçamento obrigatório, meta de gasto, cota fixa
+
 **Sabor**:
 A paleta inspirada em sabores brasileiros de dindin que identifica visualmente uma **Categoria** (nunca Limão) ou a variação visual escolhida para o **Dindin Bot**.
 _Avoid_: Cor primária, paleta genérica
