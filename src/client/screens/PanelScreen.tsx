@@ -696,7 +696,13 @@ export function PanelScreen({
                   className="flex flex-col gap-2"
                 >
                   {summary.categoryBreakdown.map(
-                    ({ category, amountCents, percentOfExpenses }) => {
+                    ({
+                      category,
+                      amountCents,
+                      percentOfExpenses,
+                      monthlyLimitCents,
+                      limitUsagePercent,
+                    }) => {
                       const palette = CATEGORY_FLAVORS[category.flavor][theme];
                       const categoryKey = normalizeCategoryKey(category.name);
                       const isExpanded = Boolean(
@@ -705,6 +711,10 @@ export function PanelScreen({
                       const isOutros = categoryKey === "outros";
                       const categoryEntries =
                         expensesByCategoryKey.get(categoryKey) ?? [];
+                      const hasLimit = monthlyLimitCents != null;
+                      const isExceeded =
+                        hasLimit && amountCents > monthlyLimitCents;
+                      const usagePercent = limitUsagePercent ?? 0;
 
                       return (
                         <li
@@ -717,61 +727,130 @@ export function PanelScreen({
                             type="button"
                             onClick={() => toggleCategory(categoryKey)}
                             aria-expanded={isExpanded}
-                            className="flex w-full items-center justify-between px-[14px] py-[11px] text-left transition-colors hover:bg-surface-frost/40"
+                            className="flex w-full flex-col px-[14px] py-[11px] text-left transition-colors hover:bg-surface-frost/40"
                           >
-                            <div className="flex min-w-0 flex-1 items-center gap-3 pr-3">
-                              <span
-                                className="h-7 w-[5px] shrink-0 rounded-full"
-                                style={{ backgroundColor: palette.color }}
-                                aria-hidden="true"
-                              />
-                              <span
-                                className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px]"
-                                style={{ backgroundColor: palette.softBg }}
-                              >
-                                <CategoryIcon
-                                  icon={category.icon}
-                                  color={palette.iconColor}
-                                  className="h-4 w-4"
+                            <div className="flex w-full items-center justify-between">
+                              <div className="flex min-w-0 flex-1 items-center gap-3 pr-3">
+                                <span
+                                  className="h-7 w-[5px] shrink-0 rounded-full"
+                                  style={{ backgroundColor: palette.color }}
+                                  aria-hidden="true"
                                 />
-                              </span>
-                              <div className="min-w-0">
-                                <span className="block truncate text-[14px] font-semibold leading-tight text-ink">
-                                  {category.name}
+                                <span
+                                  className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px]"
+                                  style={{ backgroundColor: palette.softBg }}
+                                >
+                                  <CategoryIcon
+                                    icon={category.icon}
+                                    color={palette.iconColor}
+                                    className="h-4 w-4"
+                                  />
                                 </span>
-                                <span className="mt-0.5 block text-[11px] font-medium text-ink-muted">
-                                  {categoryEntries.length}{" "}
-                                  {categoryEntries.length === 1
-                                    ? "lançamento"
-                                    : "lançamentos"}
-                                </span>
+                                <div className="min-w-0">
+                                  <span className="block truncate text-[14px] font-semibold leading-tight text-ink">
+                                    {category.name}
+                                  </span>
+                                  <span className="mt-0.5 block text-[11px] font-medium text-ink-muted">
+                                    {categoryEntries.length}{" "}
+                                    {categoryEntries.length === 1
+                                      ? "lançamento"
+                                      : "lançamentos"}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div className="flex shrink-0 items-center gap-2">
+                                <div className="text-right">
+                                  <p className="text-[14px] font-semibold leading-tight text-ink tabular-nums">
+                                    {formatDisplayCurrency(
+                                      amountCents,
+                                      hideValues,
+                                    )}
+                                  </p>
+                                  <p className="mt-0.5 text-[11px] font-medium text-ink-muted tabular-nums">
+                                    {formatDisplayPercent(
+                                      percentOfExpenses,
+                                      hideValues,
+                                    )}
+                                  </p>
+                                </div>
+                                {isExpanded ? (
+                                  <ChevronUp
+                                    className="h-4 w-4 text-ink-muted"
+                                    strokeWidth={2}
+                                  />
+                                ) : (
+                                  <ChevronDown
+                                    className="h-4 w-4 text-ink-muted"
+                                    strokeWidth={2}
+                                  />
+                                )}
                               </div>
                             </div>
 
-                            <div className="flex shrink-0 items-center gap-2">
-                              <div className="text-right">
-                                <p className="text-[14px] font-semibold leading-tight text-ink tabular-nums">
-                                  {formatDisplayCurrency(amountCents, hideValues)}
-                                </p>
-                                <p className="mt-0.5 text-[11px] font-medium text-ink-muted tabular-nums">
-                                  {formatDisplayPercent(
-                                    percentOfExpenses,
-                                    hideValues,
+                            {hasLimit && (
+                              <div
+                                data-testid="category-limit-progress"
+                                data-exceeded={isExceeded ? "true" : "false"}
+                                className="mt-2.5 w-full"
+                              >
+                                <div
+                                  className="h-1.5 w-full overflow-hidden rounded-full bg-tube-track"
+                                  aria-hidden="true"
+                                >
+                                  <div
+                                    className="h-full rounded-full transition-all"
+                                    style={{
+                                      width: `${Math.min(100, usagePercent)}%`,
+                                      backgroundColor: isExceeded
+                                        ? "var(--dindin-flavor-goiaba)"
+                                        : palette.color,
+                                    }}
+                                  />
+                                </div>
+                                <div className="mt-1 flex items-center justify-between gap-2 text-[11px] font-medium tabular-nums">
+                                  {isExceeded ? (
+                                    <>
+                                      <span className="font-semibold text-[var(--dindin-error-text)]">
+                                        Passou{" "}
+                                        {formatDisplayCurrency(
+                                          amountCents - monthlyLimitCents,
+                                          hideValues,
+                                        )}
+                                      </span>
+                                      <span className="text-ink-muted">
+                                        Teto{" "}
+                                        {formatDisplayCurrency(
+                                          monthlyLimitCents,
+                                          hideValues,
+                                        )}{" "}
+                                        ·{" "}
+                                        {formatDisplayPercent(
+                                          usagePercent,
+                                          hideValues,
+                                        )}
+                                      </span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <span className="text-ink-muted">
+                                        de{" "}
+                                        {formatDisplayCurrency(
+                                          monthlyLimitCents,
+                                          hideValues,
+                                        )}
+                                      </span>
+                                      <span className="text-ink-muted">
+                                        {formatDisplayPercent(
+                                          usagePercent,
+                                          hideValues,
+                                        )}
+                                      </span>
+                                    </>
                                   )}
-                                </p>
+                                </div>
                               </div>
-                              {isExpanded ? (
-                                <ChevronUp
-                                  className="h-4 w-4 text-ink-muted"
-                                  strokeWidth={2}
-                                />
-                              ) : (
-                                <ChevronDown
-                                  className="h-4 w-4 text-ink-muted"
-                                  strokeWidth={2}
-                                />
-                              )}
-                            </div>
+                            )}
                           </button>
 
                           {isExpanded && categoryEntries.length > 0 && (

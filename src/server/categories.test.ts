@@ -557,4 +557,162 @@ describe("Seam 1 · Gestão de Categorias (GET/POST/PATCH/DELETE /api/categories
       error: { code: "LAST_CATEGORY_FORBIDDEN" },
     });
   });
+
+  it("cria, edita e remove teto mensal opcional (monthlyLimitCents), rejeita <= 0 (400) e reflete no resumo mensal sem exibir categorias com R$ 0", async () => {
+    const { app, storageAdapter } = createTestHarness();
+
+    // Rejeita teto <= 0 ou não inteiro em POST
+    for (const invalidLimit of [0, -100, 12.5]) {
+      const badPost = await app.request("/api/categories", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer token-ana",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          name: "Pet",
+          icon: "paw-print",
+          flavor: "chocolate",
+          monthlyLimitCents: invalidLimit,
+        }),
+      });
+      expect(badPost.status).toBe(400);
+      expect(await badPost.json()).toMatchObject({
+        error: { code: "VALIDATION_ERROR" },
+      });
+    }
+
+    // Cria categoria com teto de R$ 500,00
+    const createRes = await app.request("/api/categories", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer token-ana",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        name: "Pet",
+        icon: "paw-print",
+        flavor: "chocolate",
+        monthlyLimitCents: 50000,
+      }),
+    });
+    expect(createRes.status).toBe(201);
+    const createdBody = (await createRes.json()) as {
+      category: { id: string; monthlyLimitCents: number | null };
+    };
+    expect(createdBody.category.monthlyLimitCents).toBe(50000);
+    const petId = createdBody.category.id;
+
+    // Lista categorias retorna monthlyLimitCents (50000 para Pet, null para padrão)
+    const listRes = await app.request("/api/categories", {
+      headers: { Authorization: "Bearer token-ana" },
+    });
+    const listBody = (await listRes.json()) as {
+      categories: Array<{
+        id: string;
+        name: string;
+        monthlyLimitCents: number | null;
+      }>;
+    };
+    const mercado = listBody.categories.find((c) => c.name === "Mercado")!;
+    const pet = listBody.categories.find((c) => c.id === petId)!;
+    expect(mercado.monthlyLimitCents).toBeNull();
+    expect(pet.monthlyLimitCents).toBe(50000);
+
+    // Rejeita PATCH com monthlyLimitCents <= 0
+    const badPatch = await app.request(`/api/categories/${mercado.id}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: "Bearer token-ana",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ monthlyLimitCents: 0 }),
+    });
+    expect(badPatch.status).toBe(400);
+
+    // Atualiza APENAS o teto em Mercado para R$ 1.000,00
+    const patchMercadoRes = await app.request(`/api/categories/${mercado.id}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: "Bearer token-ana",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ monthlyLimitCents: 100000 }),
+    });
+    expect(patchMercadoRes.status).toBe(200);
+    expect(await patchMercadoRes.json()).toMatchObject({
+      category: { id: mercado.id, monthlyLimitCents: 100000 },
+    });
+
+    // Adiciona gasto de R$ 750,00 em Mercado (Pet fica com R$ 0 mesmo tendo teto)
+    storageAdapter.seedEntries([
+      {
+        id: "ent-mercado-limit",
+        userId: "user-ana",
+        kind: "expense",
+        amountCents: 75000,
+        occurredOn: "2026-12-06",
+        competencia: "2026-12",
+        description: "Supermercado",
+        categoryId: mercado.id,
+        cardId: null,
+        recurrenceId: null,
+        recurrenceMonth: null,
+        createdAt: FIXED_NOW.toISOString(),
+        updatedAt: FIXED_NOW.toISOString(),
+      },
+    ]);
+
+    const monthRes = await app.request("/api/months/2026-12", {
+      headers: { Authorization: "Bearer token-ana" },
+    });
+    expect(monthRes.status).toBe(200);
+    const monthBody = (await monthRes.json()) as {
+      categoryBreakdown: Array<{
+        category: { id: string; name: string };
+        amountCents: number;
+        monthlyLimitCents: number | null;
+        limitUsagePercent: number | null;
+      }>;
+    };
+    // Pet tem teto, mas R$ 0 gasto -> não entra no breakdown
+    expect(
+      monthBody.categoryBreakdown.find((i) => i.category.name === "Pet"),
+    ).toBeUndefined();
+    expect(monthBody.categoryBreakdown).toEqual([
+      expect.objectContaining({
+        amountCents: 75000,
+        monthlyLimitCents: 100000,
+        limitUsagePercent: 75,
+      }),
+    ]);
+
+    // Remove o teto de Mercado enviando null
+    const clearPatch = await app.request(`/api/categories/${mercado.id}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: "Bearer token-ana",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ monthlyLimitCents: null }),
+    });
+    expect(clearPatch.status).toBe(200);
+    expect(await clearPatch.json()).toMatchObject({
+      category: { id: mercado.id, monthlyLimitCents: null },
+    });
+
+    const monthAfterClearRes = await app.request("/api/months/2026-12", {
+      headers: { Authorization: "Bearer token-ana" },
+    });
+    const monthAfterClear = (await monthAfterClearRes.json()) as {
+      categoryBreakdown: Array<{
+        monthlyLimitCents: number | null;
+        limitUsagePercent: number | null;
+      }>;
+    };
+    expect(monthAfterClear.categoryBreakdown[0]).toMatchObject({
+      monthlyLimitCents: null,
+      limitUsagePercent: null,
+    });
+  });
 });

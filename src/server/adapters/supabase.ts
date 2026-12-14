@@ -86,6 +86,7 @@ interface CategoryRow {
   flavor: CategoryFlavorId;
   is_default: boolean;
   sort_order: number;
+  monthly_limit_cents?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -212,6 +213,7 @@ function mapCategoryRow(row: CategoryRow): Category {
     flavor: row.flavor,
     isDefault: row.is_default,
     sortOrder: row.sort_order,
+    monthlyLimitCents: row.monthly_limit_cents ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -652,6 +654,7 @@ export class SupabaseStorageAdapter implements StorageAdapter {
       flavor: input.flavor,
       is_default: input.isDefault,
       sort_order: input.sortOrder,
+      monthly_limit_cents: input.monthlyLimitCents ?? null,
     }));
 
     const { data, error } = await this.client
@@ -719,6 +722,7 @@ export class SupabaseStorageAdapter implements StorageAdapter {
       name?: string;
       icon?: CategoryIconId;
       flavor?: CategoryFlavorId;
+      monthly_limit_cents?: number | null;
     } = {};
 
     if (patch.name !== undefined) {
@@ -729,6 +733,9 @@ export class SupabaseStorageAdapter implements StorageAdapter {
     }
     if (patch.flavor !== undefined) {
       updatePayload.flavor = patch.flavor;
+    }
+    if (patch.monthlyLimitCents !== undefined) {
+      updatePayload.monthly_limit_cents = patch.monthlyLimitCents;
     }
 
     const { data, error } = await this.client

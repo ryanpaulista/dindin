@@ -142,6 +142,39 @@ function computeDailyAverageCents(
   return Math.round(expenseCents / divisor);
 }
 
+function compareUpdatedAtDesc(a: string, b: string): number {
+  const timeA = Date.parse(a);
+  const timeB = Date.parse(b);
+  if (Number.isFinite(timeA) && Number.isFinite(timeB)) {
+    return timeB - timeA;
+  }
+  return b.localeCompare(a);
+}
+
+type NormalizedCategory = Category & { monthlyLimitCents: number | null };
+
+function resolveMonthlyLimitForGroup(
+  group: readonly NormalizedCategory[],
+  preferredOwnerUserId?: string,
+): number | null {
+  const withLimit = group.filter((cat) => cat.monthlyLimitCents != null);
+  if (withLimit.length === 0) {
+    return null;
+  }
+  const sorted = [...withLimit].sort((a, b) => {
+    const byUpdatedAt = compareUpdatedAtDesc(a.updatedAt, b.updatedAt);
+    if (byUpdatedAt !== 0) {
+      return byUpdatedAt;
+    }
+    const aPref =
+      preferredOwnerUserId && a.userId === preferredOwnerUserId ? 0 : 1;
+    const bPref =
+      preferredOwnerUserId && b.userId === preferredOwnerUserId ? 0 : 1;
+    return aPref - bPref;
+  });
+  return sorted[0]?.monthlyLimitCents ?? null;
+}
+
 /**
  * Consolida em centavos inteiros o Painel do Mês de uma Competência:
  * totais de entrada/gasto, Sobra, status, segmentos do Tubo de Sobra,
@@ -159,16 +192,28 @@ export function summarizeCompetencia({
   preferredOwnerUserId,
   now = new Date(),
 }: SummarizeCompetenciaInput): MonthSummaryResponse {
-  const sortedCategories = [...categories].sort((a, b) => {
-    const aPref = preferredOwnerUserId && a.userId === preferredOwnerUserId ? 0 : 1;
-    const bPref = preferredOwnerUserId && b.userId === preferredOwnerUserId ? 0 : 1;
-    return a.sortOrder - b.sortOrder || aPref - bPref;
-  });
+  const sortedCategories: NormalizedCategory[] = categories
+    .map((cat) => ({
+      ...cat,
+      monthlyLimitCents: cat.monthlyLimitCents ?? null,
+    }))
+    .sort((a, b) => {
+      const aPref =
+        preferredOwnerUserId && a.userId === preferredOwnerUserId ? 0 : 1;
+      const bPref =
+        preferredOwnerUserId && b.userId === preferredOwnerUserId ? 0 : 1;
+      return a.sortOrder - b.sortOrder || aPref - bPref;
+    });
   const categoryById = new Map(sortedCategories.map((cat) => [cat.id, cat]));
 
-  const representativeByName = new Map<string, Category>();
+  const representativeByName = new Map<string, NormalizedCategory>();
+  const categoriesByName = new Map<string, NormalizedCategory[]>();
   for (const cat of sortedCategories) {
     const key = cat.name.trim().toLowerCase();
+    const group = categoriesByName.get(key) ?? [];
+    group.push(cat);
+    categoriesByName.set(key, group);
+
     const existing = representativeByName.get(key);
     if (!existing) {
       representativeByName.set(key, cat);
@@ -285,7 +330,21 @@ export function summarizeCompetencia({
       const amountCents = groupTotalsMap.get(key) ?? 0;
       const percentOfExpenses =
         expenseCents > 0 ? Math.round((amountCents / expenseCents) * 100) : 0;
-      return { category, amountCents, percentOfExpenses };
+      const monthlyLimitCents = resolveMonthlyLimitForGroup(
+        categoriesByName.get(key) ?? [category],
+        preferredOwnerUserId,
+      );
+      const limitUsagePercent =
+        monthlyLimitCents != null
+          ? Math.round((amountCents / monthlyLimitCents) * 100)
+          : null;
+      return {
+        category,
+        amountCents,
+        percentOfExpenses,
+        monthlyLimitCents,
+        limitUsagePercent,
+      };
     })
     .filter((item) => item.amountCents > 0)
     .sort(
@@ -367,7 +426,13 @@ export function summarizeCompetencia({
             const amountCents = invoiceGroupTotals.get(key) ?? 0;
             const percentOfExpenses =
               totalCents > 0 ? Math.round((amountCents / totalCents) * 100) : 0;
-            return { category, amountCents, percentOfExpenses };
+            return {
+              category,
+              amountCents,
+              percentOfExpenses,
+              monthlyLimitCents: null,
+              limitUsagePercent: null,
+            };
           })
           .filter((item) => item.amountCents > 0)
           .sort(

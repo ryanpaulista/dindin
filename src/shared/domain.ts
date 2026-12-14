@@ -81,6 +81,7 @@ export interface Category {
   flavor: CategoryFlavorId;
   isDefault: boolean;
   sortOrder: number;
+  monthlyLimitCents?: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -177,12 +178,14 @@ export interface CreateCategoryInput {
   flavor: CategoryFlavorId;
   isDefault: boolean;
   sortOrder: number;
+  monthlyLimitCents?: number | null;
 }
 
 export interface UpdateCategoryPatch {
   name?: string;
   icon?: CategoryIconId;
   flavor?: CategoryFlavorId;
+  monthlyLimitCents?: number | null;
 }
 
 const categoryNameSchema = z
@@ -195,6 +198,7 @@ export const createCategoryRequestSchema = z.object({
   name: categoryNameSchema,
   icon: categoryIconSchema,
   flavor: categoryFlavorSchema,
+  monthlyLimitCents: amountCentsSchema.nullable().optional(),
 });
 
 export type CreateCategoryRequest = z.infer<typeof createCategoryRequestSchema>;
@@ -204,12 +208,14 @@ export const updateCategoryRequestSchema = z
     name: categoryNameSchema.optional(),
     icon: categoryIconSchema.optional(),
     flavor: categoryFlavorSchema.optional(),
+    monthlyLimitCents: amountCentsSchema.nullable().optional(),
   })
   .refine(
     (data) =>
       data.name !== undefined ||
       data.icon !== undefined ||
-      data.flavor !== undefined,
+      data.flavor !== undefined ||
+      data.monthlyLimitCents !== undefined,
     { message: "Informe ao menos um campo para atualizar." },
   );
 
@@ -296,6 +302,7 @@ export const categorySchema = z.object({
   flavor: categoryFlavorSchema,
   isDefault: z.boolean(),
   sortOrder: z.number().int(),
+  monthlyLimitCents: amountCentsSchema.nullable().default(null),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -686,6 +693,8 @@ export const categoryBreakdownItemSchema = z.object({
   category: categorySchema,
   amountCents: z.number().int().nonnegative(),
   percentOfExpenses: z.number().int().nonnegative(),
+  monthlyLimitCents: amountCentsSchema.nullable().default(null),
+  limitUsagePercent: z.number().int().nonnegative().nullable().default(null),
 });
 
 export type CategoryBreakdownItem = z.infer<typeof categoryBreakdownItemSchema>;
