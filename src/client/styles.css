@@ -321,3 +321,42 @@
   border: 1px solid #263544;
   color: #f4f6f9;
 }
+
+/* Tela de carregamento inicial: saquinho do Dindin Bot enchendo */
+.dindin-boot-fill {
+  animation: dindin-boot-fill 2.4s cubic-bezier(0.45, 0, 0.2, 1) infinite;
+}
+
+.dindin-boot-wave {
+  animation: dindin-boot-wave 1.2s linear infinite;
+}
+
+@keyframes dindin-boot-fill {
+  0% {
+    transform: translateY(170px);
+  }
+  75%,
+  100% {
+    transform: translateY(0);
+  }
+}
+
+@keyframes dindin-boot-wave {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(72px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dindin-boot-fill {
+    animation: none;
+    transform: translateY(64px);
+  }
+
+  .dindin-boot-wave {
+    animation: none;
+  }
+}

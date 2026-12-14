@@ -19,7 +19,7 @@ export default defineConfig({
         test: {
           name: "client",
           environment: "jsdom",
-          setupFiles: ["./src/test/setup.ts"],
+          setupFiles: ["./src/test/setup.ts", "./src/client/test-setup.ts"],
           include: ["src/client/**/*.test.{ts,tsx}"],
         },
       },
