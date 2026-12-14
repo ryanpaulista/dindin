@@ -562,4 +562,250 @@ describe("Seam 2 · Gestão de Categorias (UC-07)", () => {
       .closest("li") as HTMLElement;
     expect(transpRow).toHaveTextContent(/1 lançamento/i);
   });
+
+  it("permite definir, estourar, mascarar no Modo Privacidade e remover teto mensal de categoria no fluxo autenticado", async () => {
+    const user = userEvent.setup();
+    const { apiClient, authClient, storage } = await createSeededHarness();
+
+    render(
+      <App
+        apiClient={apiClient}
+        authClient={authClient}
+        storage={storage}
+        now={() => FIXED_NOW}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /^Painel$/i }));
+    await user.type(screen.getByLabelText(/^E-mail/i), "ana@dindin.app");
+    await user.type(screen.getByLabelText(/^Senha/i), "segredo123");
+    await user.click(screen.getByRole("button", { name: /Entrar no dindin/i }));
+
+    await goToPanel();
+    await waitFor(() => {
+      expect(screen.getByTestId("panel-sobra-value")).toHaveTextContent(
+        "R$ 2.870,00",
+      );
+    });
+
+    // Sem teto inicialmente -> nenhum indicador de progresso de teto no Painel
+    expect(screen.queryByTestId("category-limit-progress")).toBeNull();
+
+    // Abre Gerenciar categorias e edita Mercado para definir teto R$ 1.000,00
+    await user.click(screen.getByRole("button", { name: /^Gerenciar$/i }));
+    const manager = await screen.findByRole("dialog", {
+      name: /Gerenciar categorias/i,
+    });
+
+    await user.click(
+      within(manager).getByRole("button", { name: /Editar Mercado/i }),
+    );
+    const editDialog = screen.getByRole("dialog", {
+      name: /Editar categoria/i,
+    });
+
+    // Valida valor inválido (0 e texto não numérico) sem fechar o modal
+    const limitInput = within(editDialog).getByLabelText(/Teto mensal/i);
+    await user.type(limitInput, "0");
+    await user.click(
+      within(editDialog).getByRole("button", { name: /Salvar alterações/i }),
+    );
+    expect(within(editDialog).getByRole("alert")).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: /Editar categoria/i }),
+    ).toBeInTheDocument();
+
+    await user.clear(limitInput);
+    await user.type(limitInput, "abc");
+    await user.click(
+      within(editDialog).getByRole("button", { name: /Salvar alterações/i }),
+    );
+    expect(within(editDialog).getByRole("alert")).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: /Editar categoria/i }),
+    ).toBeInTheDocument();
+
+    // Define teto válido de R$ 1.000,00 (Mercado já tem R$ 780,00 gastos -> 78%)
+    await user.clear(limitInput);
+    await user.type(limitInput, "1.000,00");
+    await user.click(
+      within(editDialog).getByRole("button", { name: /Salvar alterações/i }),
+    );
+
+    await waitFor(() => {
+      const mercadoRow = within(manager)
+        .getByText("Mercado")
+        .closest("li") as HTMLElement;
+      expect(mercadoRow).toHaveTextContent("Teto: R$ 1.000,00/mês");
+    });
+
+    // Fecha e confirma barra normal no Painel (de R$ 1.000,00 · 78%)
+    await user.click(
+      within(manager).getByRole("button", { name: /Fechar categorias/i }),
+    );
+
+    const progressNormal = await screen.findByTestId("category-limit-progress");
+    expect(progressNormal).toHaveAttribute("data-exceeded", "false");
+    expect(progressNormal).toHaveTextContent("de R$ 1.000,00");
+    expect(progressNormal).toHaveTextContent("78%");
+
+    // Moradia sem teto continua sem bloco de teto
+    const moradiaRow = screen
+      .getAllByTestId("category-breakdown-row")
+      .find((el) => el.getAttribute("data-category-name") === "Moradia")!;
+    expect(within(moradiaRow).queryByTestId("category-limit-progress")).toBeNull();
+
+    // Edita Mercado reduzindo teto para R$ 500,00 (gasto R$ 780,00 -> excedido em R$ 280,00, 156%)
+    await user.click(screen.getByRole("button", { name: /^Gerenciar$/i }));
+    const manager2 = await screen.findByRole("dialog", {
+      name: /Gerenciar categorias/i,
+    });
+    await user.click(
+      within(manager2).getByRole("button", { name: /Editar Mercado/i }),
+    );
+    const editDialog2 = screen.getByRole("dialog", {
+      name: /Editar categoria/i,
+    });
+    const limitInput2 = within(editDialog2).getByLabelText(/Teto mensal/i);
+    await user.clear(limitInput2);
+    await user.type(limitInput2, "500");
+    await user.click(
+      within(editDialog2).getByRole("button", { name: /Salvar alterações/i }),
+    );
+    await waitFor(() => {
+      const mercadoRow = within(manager2)
+        .getByText("Mercado")
+        .closest("li") as HTMLElement;
+      expect(mercadoRow).toHaveTextContent("Teto: R$ 500,00/mês");
+    });
+    await user.click(
+      within(manager2).getByRole("button", { name: /Fechar categorias/i }),
+    );
+
+    await waitFor(() => {
+      const progressExceeded = screen.getByTestId("category-limit-progress");
+      expect(progressExceeded).toHaveAttribute("data-exceeded", "true");
+      expect(progressExceeded).toHaveTextContent("Passou R$ 280,00");
+      expect(progressExceeded).toHaveTextContent("Teto R$ 500,00");
+    });
+
+    // Ativa Modo Privacidade e confirma mascaramento no Painel e em Gerenciar categorias
+    await user.click(screen.getByRole("button", { name: /Ocultar valores/i }));
+    const progressHidden = screen.getByTestId("category-limit-progress");
+    expect(progressHidden).toHaveTextContent("Passou R$ ••••");
+    expect(progressHidden).toHaveTextContent("••%");
+    expect(progressHidden).not.toHaveTextContent("280");
+    expect(progressHidden).not.toHaveTextContent("500");
+    expect(progressHidden).not.toHaveTextContent("156%");
+
+    await user.click(screen.getByRole("button", { name: /^Gerenciar$/i }));
+    const managerHidden = await screen.findByRole("dialog", {
+      name: /Gerenciar categorias/i,
+    });
+    const mercadoHiddenRow = within(managerHidden)
+      .getByText("Mercado")
+      .closest("li") as HTMLElement;
+    expect(mercadoHiddenRow).toHaveTextContent("Teto: R$ ••••/mês");
+    expect(mercadoHiddenRow).not.toHaveTextContent("500");
+
+    // Remove teto deixando campo vazio e salvando -> some de Gerenciar categorias e do Painel
+    await user.click(
+      within(managerHidden).getByRole("button", { name: /Editar Mercado/i }),
+    );
+    const editDialog3 = screen.getByRole("dialog", {
+      name: /Editar categoria/i,
+    });
+    const limitInput3 = within(editDialog3).getByLabelText(/Teto mensal/i);
+    await user.clear(limitInput3);
+    await user.click(
+      within(editDialog3).getByRole("button", { name: /Salvar alterações/i }),
+    );
+
+    await waitFor(() => {
+      const row = within(managerHidden)
+        .getByText("Mercado")
+        .closest("li") as HTMLElement;
+      expect(row).not.toHaveTextContent(/Teto:/i);
+    });
+
+    await user.click(
+      within(managerHidden).getByRole("button", { name: /Fechar categorias/i }),
+    );
+    await waitFor(() => {
+      expect(screen.queryByTestId("category-limit-progress")).toBeNull();
+    });
+  });
+
+  it("suporta teto mensal opcional no Modo Exemplo (definir, estourar e remover)", async () => {
+    const user = userEvent.setup();
+    const { apiClient, authClient, storage } = await createSeededHarness();
+
+    render(
+      <App
+        apiClient={apiClient}
+        authClient={authClient}
+        storage={storage}
+        now={() => FIXED_NOW}
+      />,
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /Ver painel com exemplo/i }),
+    );
+    expect(screen.queryByTestId("category-limit-progress")).toBeNull();
+
+    // Edita Mercado no Demo (gastos = R$ 780,00) para teto R$ 500,00
+    await user.click(screen.getByRole("button", { name: /^Gerenciar$/i }));
+    const manager = screen.getByRole("dialog", {
+      name: /Gerenciar categorias/i,
+    });
+    await user.click(
+      within(manager).getByRole("button", { name: /Editar Mercado/i }),
+    );
+    const editDialog = screen.getByRole("dialog", {
+      name: /Editar categoria/i,
+    });
+    await user.type(
+      within(editDialog).getByLabelText(/Teto mensal/i),
+      "500,00",
+    );
+    await user.click(
+      within(editDialog).getByRole("button", { name: /Salvar alterações/i }),
+    );
+
+    await waitFor(() => {
+      const row = within(manager)
+        .getByText("Mercado")
+        .closest("li") as HTMLElement;
+      expect(row).toHaveTextContent("Teto: R$ 500,00/mês");
+    });
+
+    await user.click(
+      within(manager).getByRole("button", { name: /Fechar categorias/i }),
+    );
+
+    const progress = screen.getByTestId("category-limit-progress");
+    expect(progress).toHaveAttribute("data-exceeded", "true");
+    expect(progress).toHaveTextContent("Passou R$ 280,00");
+
+    // Remove o teto no Demo -> barra desaparece
+    await user.click(screen.getByRole("button", { name: /^Gerenciar$/i }));
+    const manager2 = screen.getByRole("dialog", {
+      name: /Gerenciar categorias/i,
+    });
+    await user.click(
+      within(manager2).getByRole("button", { name: /Editar Mercado/i }),
+    );
+    const editDialog2 = screen.getByRole("dialog", {
+      name: /Editar categoria/i,
+    });
+    await user.clear(within(editDialog2).getByLabelText(/Teto mensal/i));
+    await user.click(
+      within(editDialog2).getByRole("button", { name: /Salvar alterações/i }),
+    );
+    await user.click(
+      within(manager2).getByRole("button", { name: /Fechar categorias/i }),
+    );
+    expect(screen.queryByTestId("category-limit-progress")).toBeNull();
+  });
 });

@@ -23,6 +23,40 @@ import {
 } from "../../shared/index.ts";
 import { ApiClientError } from "../adapters/http.ts";
 import { CategoryIcon } from "./CategoryIcon.tsx";
+import { formatDisplayCurrency, usePrivacyMode } from "./PrivacyContext.tsx";
+
+function parseBrAmountToCents(raw: string): number | null {
+  const cleaned = raw.trim().replace(/^R\$\s*/i, "").replace(/\s+/g, "");
+  if (!cleaned) {
+    return null;
+  }
+  let normalized = cleaned;
+  if (cleaned.includes(",")) {
+    normalized = cleaned.replace(/\./g, "").replace(",", ".");
+    if (!/^\d+(\.\d{1,2})?$/.test(normalized)) {
+      return null;
+    }
+  } else if (cleaned.includes(".")) {
+    if (/^\d+\.\d{1,2}$/.test(cleaned)) {
+      normalized = cleaned;
+    } else if (/^\d{1,3}(\.\d{3})+$/.test(cleaned)) {
+      normalized = cleaned.replace(/\./g, "");
+    } else {
+      return null;
+    }
+  } else if (!/^\d+$/.test(cleaned)) {
+    return null;
+  }
+  const parsed = Number(normalized);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return null;
+  }
+  return Math.round(parsed * 100);
+}
+
+function formatCentsForInput(cents: number): string {
+  return (cents / 100).toFixed(2).replace(".", ",");
+}
 
 const ICON_LABELS: Record<CategoryIconId, string> = {
   home: "Casa",
@@ -57,6 +91,7 @@ export interface CategoryFormModalProps {
     name: string;
     icon: CategoryIconId;
     flavor: CategoryFlavorId;
+    monthlyLimitCents?: number | null;
   }) => Promise<Category>;
   onSaved?: (category: Category) => void;
 }
@@ -76,7 +111,9 @@ export function CategoryFormModal({
   onSaved,
 }: CategoryFormModalProps) {
   const nameInputId = useId();
+  const limitInputId = useId();
   const [name, setName] = useState("");
+  const [monthlyLimitInput, setMonthlyLimitInput] = useState("");
   const [icon, setIcon] = useState<CategoryIconId>("tag");
   const [flavor, setFlavor] = useState<CategoryFlavorId>("goiaba");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -88,10 +125,16 @@ export function CategoryFormModal({
     }
     if (mode === "edit" && initialCategory) {
       setName(initialCategory.name);
+      setMonthlyLimitInput(
+        initialCategory.monthlyLimitCents != null
+          ? formatCentsForInput(initialCategory.monthlyLimitCents)
+          : "",
+      );
       setIcon(initialCategory.icon);
       setFlavor(initialCategory.flavor);
     } else {
       setName("");
+      setMonthlyLimitInput("");
       setIcon("tag");
       setFlavor("goiaba");
     }
@@ -112,10 +155,30 @@ export function CategoryFormModal({
     event.preventDefault();
     setErrorMessage(null);
 
+    const trimmedLimit = monthlyLimitInput.trim();
+    let parsedLimitCents: number | null = null;
+    if (trimmedLimit) {
+      parsedLimitCents = parseBrAmountToCents(trimmedLimit);
+      if (parsedLimitCents === null || parsedLimitCents <= 0) {
+        setErrorMessage(
+          "Informe um teto válido maior que zero ou deixe vazio.",
+        );
+        return;
+      }
+    }
+
+    const limitField =
+      mode === "edit"
+        ? { monthlyLimitCents: parsedLimitCents }
+        : parsedLimitCents !== null
+          ? { monthlyLimitCents: parsedLimitCents }
+          : {};
+
     const parsed = createCategoryRequestSchema.safeParse({
       name,
       icon,
       flavor,
+      ...limitField,
     });
     if (!parsed.success) {
       setErrorMessage(
@@ -224,6 +287,35 @@ export function CategoryFormModal({
                 }}
                 placeholder="Ex.: Pet, Saúde, Educação"
                 className="w-full bg-transparent text-[14px] font-medium text-ink placeholder:text-ink-muted focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor={limitInputId}
+              className="mb-1.5 block text-[12px] font-semibold text-ink-muted"
+            >
+              Teto mensal (opcional)
+            </label>
+            <div className="dindin-auth-input flex h-12 items-center gap-2 rounded-[14px] px-3.5">
+              <span
+                aria-hidden="true"
+                className="text-[13px] font-semibold text-ink-soft"
+              >
+                R$
+              </span>
+              <input
+                id={limitInputId}
+                type="text"
+                inputMode="decimal"
+                value={monthlyLimitInput}
+                onChange={(event) => {
+                  setMonthlyLimitInput(event.target.value);
+                  if (errorMessage) setErrorMessage(null);
+                }}
+                placeholder="Ex.: 1.200,00"
+                className="w-full bg-transparent text-[14px] font-medium text-ink tabular-nums placeholder:text-ink-muted focus:outline-none"
               />
             </div>
           </div>
@@ -384,6 +476,7 @@ export function CategoriesManager({
   onUpdateCategory,
   onDeleteCategory,
 }: CategoriesManagerProps) {
+  const { hideValues } = usePrivacyMode();
   const [formState, setFormState] = useState<
     | { open: false }
     | { open: true; mode: "create" }
@@ -820,6 +913,16 @@ export function CategoriesManager({
                       <p className="mt-0.5 text-[11px] font-medium text-ink-muted">
                         {count} {count === 1 ? "lançamento" : "lançamentos"}
                       </p>
+                      {category.monthlyLimitCents != null && (
+                        <p className="mt-0.5 text-[11px] font-medium text-ink-muted tabular-nums">
+                          Teto:{" "}
+                          {formatDisplayCurrency(
+                            category.monthlyLimitCents,
+                            hideValues,
+                          )}
+                          /mês
+                        </p>
+                      )}
                     </div>
                   </div>
 
