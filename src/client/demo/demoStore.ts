@@ -29,6 +29,7 @@ import {
   type DeleteCategoryResponse,
   type DeleteReserveResponse,
   type Entry,
+  type EntrySplit,
   type InvoiceItem,
   type InvoiceSummary,
   type MascotFlavorId,
@@ -752,22 +753,83 @@ export function updateDemoEntry(
   let nextCategoryId = existing.categoryId;
   let nextCardId = existing.cardId;
   let resolvedCategoryName: string | undefined;
+  let nextSplits: EntrySplit[] | undefined = existing.splits;
+  const nextAmountCents = parsed.amountCents ?? existing.amountCents;
 
   if (existing.kind === "expense") {
-    if (parsed.categoryId !== undefined) {
-      if (parsed.categoryId === null) {
-        throw new Error("Gasto exige uma categoria válida.");
+    if (
+      parsed.amountCents !== undefined &&
+      parsed.amountCents !== existing.amountCents &&
+      parsed.splits === undefined &&
+      (existing.splits?.length ?? 0) >= 2
+    ) {
+      throw new Error(
+        "Ajuste a divisão das categorias ao alterar o valor total.",
+      );
+    }
+
+    if (Array.isArray(parsed.splits)) {
+      const seen = new Set<string>();
+      const builtSplits: EntrySplit[] = [];
+      let sum = 0;
+      let primarySplit: { category: Category; amountCents: number } | null =
+        null;
+
+      for (const part of parsed.splits) {
+        const category = state.categories.find((c) => c.id === part.categoryId);
+        if (!category) {
+          throw new Error("Categoria não encontrada.");
+        }
+        if (seen.has(category.id)) {
+          throw new Error("Não repita a mesma categoria na divisão.");
+        }
+        seen.add(category.id);
+        builtSplits.push({
+          id: part.id ?? `demo-split-${crypto.randomUUID()}`,
+          categoryId: category.id,
+          amountCents: part.amountCents,
+        });
+        sum += part.amountCents;
+        if (
+          primarySplit === null ||
+          part.amountCents > primarySplit.amountCents
+        ) {
+          primarySplit = { category, amountCents: part.amountCents };
+        }
       }
-      const category = state.categories.find((c) => c.id === parsed.categoryId);
-      if (!category) {
-        throw new Error("Categoria não encontrada.");
+
+      if (sum !== nextAmountCents) {
+        throw new Error(
+          "A soma das categorias deve ser igual ao valor total do lançamento.",
+        );
       }
-      nextCategoryId = category.id;
-      resolvedCategoryName = category.name;
-    } else if (existing.categoryId) {
-      resolvedCategoryName = state.categories.find(
-        (c) => c.id === existing.categoryId,
-      )?.name;
+
+      nextSplits = builtSplits;
+      if (primarySplit) {
+        nextCategoryId = primarySplit.category.id;
+        resolvedCategoryName = primarySplit.category.name;
+      }
+    } else {
+      if (parsed.splits === null) {
+        nextSplits = undefined;
+      }
+      if (parsed.categoryId !== undefined) {
+        if (parsed.categoryId === null) {
+          throw new Error("Gasto exige uma categoria válida.");
+        }
+        const category = state.categories.find(
+          (c) => c.id === parsed.categoryId,
+        );
+        if (!category) {
+          throw new Error("Categoria não encontrada.");
+        }
+        nextCategoryId = category.id;
+        resolvedCategoryName = category.name;
+      } else if (existing.categoryId) {
+        resolvedCategoryName = state.categories.find(
+          (c) => c.id === existing.categoryId,
+        )?.name;
+      }
     }
 
     if (parsed.cardId !== undefined) {
@@ -782,6 +844,9 @@ export function updateDemoEntry(
       }
     }
   } else {
+    if (parsed.splits !== undefined && parsed.splits !== null) {
+      throw new Error("Ganho não pode ser dividido entre categorias.");
+    }
     if (parsed.categoryId != null || parsed.cardId != null) {
       throw new Error("Ganho não deve informar categoria ou cartão.");
     }
@@ -827,7 +892,6 @@ export function updateDemoEntry(
     }
   }
 
-  const nextAmountCents = parsed.amountCents ?? existing.amountCents;
   const timestamp = now.toISOString();
 
   let nextEntries = state.entries;
@@ -967,8 +1031,9 @@ export function updateDemoEntry(
     }
   }
 
+  const { splits: _existingSplits, ...existingWithoutSplits } = existing;
   const updated: Entry = {
-    ...existing,
+    ...existingWithoutSplits,
     amountCents: nextAmountCents,
     occurredOn: nextOccurredOn,
     competencia: nextCompetencia,
@@ -978,6 +1043,8 @@ export function updateDemoEntry(
     cardId: nextCardId,
     recurrenceId: nextRecurrenceId,
     recurrenceMonth: nextRecurrenceMonth,
+    ...(parsed.isIgnored !== undefined ? { isIgnored: parsed.isIgnored } : {}),
+    ...(nextSplits && nextSplits.length >= 2 ? { splits: nextSplits } : {}),
     updatedAt: timestamp,
   };
 
@@ -1192,8 +1259,18 @@ export function countDemoEntriesByCategory(
 ): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const entry of state.entries) {
-    if (!entry.categoryId) continue;
-    counts[entry.categoryId] = (counts[entry.categoryId] ?? 0) + 1;
+    const categoryIds = new Set<string>();
+    if (entry.splits && entry.splits.length > 0) {
+      for (const split of entry.splits) {
+        categoryIds.add(split.categoryId);
+      }
+    }
+    if (entry.categoryId) {
+      categoryIds.add(entry.categoryId);
+    }
+    for (const catId of categoryIds) {
+      counts[catId] = (counts[catId] ?? 0) + 1;
+    }
   }
   return counts;
 }
@@ -1394,13 +1471,54 @@ export function deleteDemoCategory(
 
   let movedEntriesCount = 0;
   const entries = state.entries.map((entry) => {
-    if (entry.categoryId !== categoryId) {
+    const hasMatchingSplit = Boolean(
+      entry.splits?.some((split) => split.categoryId === categoryId),
+    );
+    if (entry.categoryId !== categoryId && !hasMatchingSplit) {
       return entry;
     }
     movedEntriesCount += 1;
+
+    let nextCategoryId =
+      entry.categoryId === categoryId ? resolvedTargetId : entry.categoryId;
+    let nextSplits: EntrySplit[] | undefined = entry.splits;
+
+    if (entry.splits && entry.splits.length > 0 && hasMatchingSplit && resolvedTargetId) {
+      const merged = new Map<string, EntrySplit>();
+      for (const split of entry.splits) {
+        const mappedCategoryId =
+          split.categoryId === categoryId ? resolvedTargetId : split.categoryId;
+        const prev = merged.get(mappedCategoryId);
+        if (prev) {
+          merged.set(mappedCategoryId, {
+            ...prev,
+            amountCents: prev.amountCents + split.amountCents,
+          });
+        } else {
+          merged.set(mappedCategoryId, {
+            ...split,
+            categoryId: mappedCategoryId,
+          });
+        }
+      }
+      const remaining = Array.from(merged.values());
+      if (remaining.length <= 1) {
+        nextCategoryId = remaining[0]?.categoryId ?? resolvedTargetId;
+        nextSplits = undefined;
+      } else {
+        nextSplits = remaining;
+        const primary = remaining.reduce((best, current) =>
+          current.amountCents > best.amountCents ? current : best,
+        );
+        nextCategoryId = primary.categoryId;
+      }
+    }
+
+    const { splits: _prevSplits, ...rest } = entry;
     return {
-      ...entry,
-      categoryId: resolvedTargetId,
+      ...rest,
+      categoryId: nextCategoryId,
+      ...(nextSplits && nextSplits.length >= 2 ? { splits: nextSplits } : {}),
       updatedAt: timestamp,
     };
   });

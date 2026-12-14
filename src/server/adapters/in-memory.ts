@@ -7,6 +7,7 @@ import type {
   CreateEntryInput,
   CreateRecurrenceInput,
   Entry,
+  EntrySplit,
   Household,
   HouseholdMember,
   HouseholdRole,
@@ -83,6 +84,16 @@ interface StoredHouseholdMember {
   joinedAt: string;
 }
 
+interface StoredEntrySplit {
+  id: string;
+  entryId: string;
+  userId: string;
+  categoryId: string;
+  amountCents: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export class InMemoryStorageAdapter implements StorageAdapter {
   readonly profiles = new Map<string, Profile>();
   readonly households = new Map<string, StoredHousehold>();
@@ -90,12 +101,29 @@ export class InMemoryStorageAdapter implements StorageAdapter {
   readonly categories = new Map<string, Category>();
   readonly cards = new Map<string, Card>();
   readonly entries = new Map<string, Entry>();
+  readonly entrySplits = new Map<string, StoredEntrySplit[]>();
   readonly recurrences = new Map<string, Recurrence>();
   readonly recurrenceExceptions = new Map<string, RecurrenceException>();
   readonly pluggyConnections = new Map<string, PluggyConnectionRecord>();
   readonly pluggyAccounts = new Map<string, PluggyAccount>();
   readonly pluggyCategoryRules = new Map<string, PluggyCategoryRule>();
   readonly reserves = new Map<string, Reserve>();
+
+  private hydrateEntry(entry: Entry): Entry {
+    const storedSplits = this.entrySplits.get(entry.id);
+    if (storedSplits && storedSplits.length >= 2) {
+      return {
+        ...entry,
+        splits: storedSplits.map((split) => ({
+          id: split.id,
+          categoryId: split.categoryId,
+          amountCents: split.amountCents,
+        })),
+      };
+    }
+    const { splits: _ignored, ...rest } = entry;
+    return { ...rest };
+  }
 
   private buildHousehold(householdId: string): Household | null {
     const stored = this.households.get(householdId);
@@ -302,7 +330,26 @@ export class InMemoryStorageAdapter implements StorageAdapter {
   }
 
   async countEntriesByCategory(userId: string): Promise<Record<string, number>> {
-    return tallyByCategory(this.entries.values(), userId);
+    const counts: Record<string, number> = {};
+    for (const entry of this.entries.values()) {
+      if (entry.userId !== userId) {
+        continue;
+      }
+      const categoryIds = new Set<string>();
+      const splits = this.entrySplits.get(entry.id);
+      if (splits && splits.length > 0) {
+        for (const split of splits) {
+          categoryIds.add(split.categoryId);
+        }
+      }
+      if (entry.categoryId) {
+        categoryIds.add(entry.categoryId);
+      }
+      for (const catId of categoryIds) {
+        counts[catId] = (counts[catId] ?? 0) + 1;
+      }
+    }
+    return counts;
   }
 
   async countRecurrencesByCategory(
@@ -367,19 +414,66 @@ export class InMemoryStorageAdapter implements StorageAdapter {
     let movedEntriesCount = 0;
 
     for (const [id, entry] of this.entries.entries()) {
-      if (entry.userId === userId && entry.categoryId === categoryId) {
-        if (targetCategoryId === null) {
-          throw new Error(
-            "Não é possível excluir categoria com lançamentos vinculados sem reatribuição.",
-          );
-        }
-        this.entries.set(id, {
-          ...entry,
-          categoryId: targetCategoryId,
-          updatedAt: timestamp,
-        });
-        movedEntriesCount += 1;
+      if (entry.userId !== userId) {
+        continue;
       }
+      const existingSplits = this.entrySplits.get(id);
+      const hasMatchingSplit = Boolean(
+        existingSplits?.some((split) => split.categoryId === categoryId),
+      );
+      if (entry.categoryId !== categoryId && !hasMatchingSplit) {
+        continue;
+      }
+      if (targetCategoryId === null) {
+        throw new Error(
+          "Não é possível excluir categoria com lançamentos vinculados sem reatribuição.",
+        );
+      }
+
+      let nextCategoryId =
+        entry.categoryId === categoryId ? targetCategoryId : entry.categoryId;
+
+      if (existingSplits && existingSplits.length > 0 && hasMatchingSplit) {
+        const mergedByCategory = new Map<string, StoredEntrySplit>();
+        for (const split of existingSplits) {
+          const mappedCategoryId =
+            split.categoryId === categoryId
+              ? targetCategoryId
+              : split.categoryId;
+          const prev = mergedByCategory.get(mappedCategoryId);
+          if (prev) {
+            mergedByCategory.set(mappedCategoryId, {
+              ...prev,
+              amountCents: prev.amountCents + split.amountCents,
+              updatedAt: timestamp,
+            });
+          } else {
+            mergedByCategory.set(mappedCategoryId, {
+              ...split,
+              categoryId: mappedCategoryId,
+              updatedAt: timestamp,
+            });
+          }
+        }
+        const remaining = Array.from(mergedByCategory.values());
+        if (remaining.length <= 1) {
+          nextCategoryId = remaining[0]?.categoryId ?? targetCategoryId;
+          this.entrySplits.delete(id);
+        } else {
+          this.entrySplits.set(id, remaining);
+          const primary = remaining.reduce((best, current) =>
+            current.amountCents > best.amountCents ? current : best,
+          );
+          nextCategoryId = primary.categoryId;
+        }
+      }
+
+      this.entries.set(id, {
+        ...entry,
+        categoryId: nextCategoryId,
+        updatedAt: timestamp,
+      });
+      movedEntriesCount += 1;
     }
 
     for (const [id, recurrence] of this.recurrences.entries()) {
@@ -538,7 +632,7 @@ export class InMemoryStorageAdapter implements StorageAdapter {
         (entry) =>
           entry.userId === userId && entry.competencia === competencia,
       )
-      .map((entry) => ({ ...entry }));
+      .map((entry) => this.hydrateEntry(entry));
   }
 
   async listEntriesByDateRange(
@@ -564,7 +658,7 @@ export class InMemoryStorageAdapter implements StorageAdapter {
           b.occurredOn.localeCompare(a.occurredOn) ||
           b.createdAt.localeCompare(a.createdAt),
       )
-      .map((entry) => ({ ...entry }));
+      .map((entry) => this.hydrateEntry(entry));
   }
 
   async findEntryByExternalId(
@@ -578,7 +672,7 @@ export class InMemoryStorageAdapter implements StorageAdapter {
         entry.externalSource === externalSource &&
         entry.externalId === externalId
       ) {
-        return { ...entry };
+        return this.hydrateEntry(entry);
       }
     }
     return null;
@@ -601,7 +695,7 @@ export class InMemoryStorageAdapter implements StorageAdapter {
         entry.externalId != null &&
         idSet.has(entry.externalId)
       ) {
-        results.push({ ...entry });
+        results.push(this.hydrateEntry(entry));
       }
     }
     return results;
@@ -617,7 +711,7 @@ export class InMemoryStorageAdapter implements StorageAdapter {
         entry.userId === userId &&
         entry.externalSource === externalSource
       ) {
-        results.push({ ...entry });
+        results.push(this.hydrateEntry(entry));
       }
     }
     return results;
@@ -723,7 +817,7 @@ export class InMemoryStorageAdapter implements StorageAdapter {
     if (!entry || !userIds.includes(entry.userId)) {
       return null;
     }
-    return { ...entry };
+    return this.hydrateEntry(entry);
   }
 
   async updateEntry(
@@ -781,7 +875,7 @@ export class InMemoryStorageAdapter implements StorageAdapter {
       updatedAt: now.toISOString(),
     };
     this.entries.set(entryId, updated);
-    return { ...updated };
+    return this.hydrateEntry(updated);
   }
 
   async updateEntriesBulk(
@@ -835,7 +929,40 @@ export class InMemoryStorageAdapter implements StorageAdapter {
       return false;
     }
     this.entries.delete(entryId);
+    this.entrySplits.delete(entryId);
     return true;
+  }
+
+  async replaceEntrySplits(
+    userId: string,
+    entryId: string,
+    splits: readonly EntrySplit[],
+    now: Date = new Date(),
+  ): Promise<EntrySplit[]> {
+    const existing = this.entries.get(entryId);
+    if (!existing || existing.userId !== userId) {
+      return [];
+    }
+    if (splits.length < 2) {
+      this.entrySplits.delete(entryId);
+      return [];
+    }
+    const timestamp = now.toISOString();
+    const stored: StoredEntrySplit[] = splits.map((split) => ({
+      id: split.id ?? crypto.randomUUID(),
+      entryId,
+      userId,
+      categoryId: split.categoryId,
+      amountCents: split.amountCents,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    }));
+    this.entrySplits.set(entryId, stored);
+    return stored.map(({ id, categoryId, amountCents }) => ({
+      id,
+      categoryId,
+      amountCents,
+    }));
   }
 
   async listRecurrences(userId: string): Promise<Recurrence[]> {
@@ -1009,6 +1136,7 @@ export class InMemoryStorageAdapter implements StorageAdapter {
         id !== excludeEntryId
       ) {
         this.entries.delete(id);
+        this.entrySplits.delete(id);
         deletedCount += 1;
       }
     }
@@ -1519,7 +1647,24 @@ export class InMemoryStorageAdapter implements StorageAdapter {
 
   seedEntries(entries: readonly Entry[]): void {
     for (const entry of entries) {
-      this.entries.set(entry.id, { ...entry });
+      const { splits, ...rest } = entry;
+      this.entries.set(entry.id, { ...rest });
+      if (splits && splits.length >= 2) {
+        this.entrySplits.set(
+          entry.id,
+          splits.map((split) => ({
+            id: split.id ?? crypto.randomUUID(),
+            entryId: entry.id,
+            userId: entry.userId,
+            categoryId: split.categoryId,
+            amountCents: split.amountCents,
+            createdAt: entry.createdAt,
+            updatedAt: entry.updatedAt,
+          })),
+        );
+      } else {
+        this.entrySplits.delete(entry.id);
+      }
     }
   }
 
@@ -1536,6 +1681,7 @@ export class InMemoryStorageAdapter implements StorageAdapter {
     this.categories.clear();
     this.cards.clear();
     this.entries.clear();
+    this.entrySplits.clear();
     this.recurrences.clear();
     this.recurrenceExceptions.clear();
     this.pluggyConnections.clear();

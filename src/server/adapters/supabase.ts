@@ -12,6 +12,7 @@ import type {
   CreateRecurrenceInput,
   Entry,
   EntryKind,
+  EntrySplit,
   Household,
   HouseholdMember,
   HouseholdRole,
@@ -121,6 +122,16 @@ interface EntryRow {
   pluggy_account_id?: string | null;
   pluggy_bill_id?: string | null;
   reviewed_at?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface EntrySplitRow {
+  id: string;
+  entry_id: string;
+  user_id: string;
+  category_id: string;
+  amount_cents: number;
   created_at: string;
   updated_at: string;
 }
@@ -704,7 +715,57 @@ export class SupabaseStorageAdapter implements StorageAdapter {
   }
 
   async countEntriesByCategory(userId: string): Promise<Record<string, number>> {
-    return this.countByCategoryTable("entries", userId);
+    const [entriesResult, splitsResult] = await Promise.all([
+      this.client
+        .from("entries")
+        .select("id, category_id")
+        .eq("user_id", userId)
+        .not("category_id", "is", null)
+        .returns<Array<{ id: string; category_id: string | null }>>(),
+      this.client
+        .from("entry_splits")
+        .select("entry_id, category_id")
+        .eq("user_id", userId)
+        .returns<Array<{ entry_id: string; category_id: string }>>(),
+    ]);
+
+    if (entriesResult.error) {
+      throw new Error(
+        `Falha ao contar vínculos em entries: ${entriesResult.error.message}`,
+      );
+    }
+    if (splitsResult.error) {
+      throw new Error(
+        `Falha ao contar vínculos em entry_splits: ${splitsResult.error.message}`,
+      );
+    }
+
+    const categoriesByEntryId = new Map<string, Set<string>>();
+    for (const row of entriesResult.data ?? []) {
+      if (!row.category_id) continue;
+      let set = categoriesByEntryId.get(row.id);
+      if (!set) {
+        set = new Set();
+        categoriesByEntryId.set(row.id, set);
+      }
+      set.add(row.category_id);
+    }
+    for (const row of splitsResult.data ?? []) {
+      let set = categoriesByEntryId.get(row.entry_id);
+      if (!set) {
+        set = new Set();
+        categoriesByEntryId.set(row.entry_id, set);
+      }
+      set.add(row.category_id);
+    }
+
+    const counts: Record<string, number> = {};
+    for (const catSet of categoriesByEntryId.values()) {
+      for (const categoryId of catSet) {
+        counts[categoryId] = (counts[categoryId] ?? 0) + 1;
+      }
+    }
+    return counts;
   }
 
   async countRecurrencesByCategory(
@@ -932,6 +993,47 @@ export class SupabaseStorageAdapter implements StorageAdapter {
     };
   }
 
+  private async attachSplitsToEntries(entries: Entry[]): Promise<Entry[]> {
+    if (entries.length === 0) {
+      return entries;
+    }
+
+    const entryIds = Array.from(new Set(entries.map((entry) => entry.id)));
+    const CHUNK_SIZE = 200;
+    const splitsByEntryId = new Map<string, EntrySplit[]>();
+
+    for (let i = 0; i < entryIds.length; i += CHUNK_SIZE) {
+      const chunk = entryIds.slice(i, i + CHUNK_SIZE);
+      const { data, error } = await this.client
+        .from("entry_splits")
+        .select("*")
+        .in("entry_id", chunk)
+        .order("created_at", { ascending: true })
+        .returns<EntrySplitRow[]>();
+
+      if (error) {
+        throw new Error(
+          `Falha ao carregar divisões de lançamentos: ${error.message}`,
+        );
+      }
+
+      for (const row of data ?? []) {
+        const list = splitsByEntryId.get(row.entry_id) ?? [];
+        list.push({
+          id: row.id,
+          categoryId: row.category_id,
+          amountCents: row.amount_cents,
+        });
+        splitsByEntryId.set(row.entry_id, list);
+      }
+    }
+
+    return entries.map((entry) => {
+      const splits = splitsByEntryId.get(entry.id);
+      return splits && splits.length >= 2 ? { ...entry, splits } : entry;
+    });
+  }
+
   async listEntriesByCompetencia(
     userId: string,
     competencia: Competencia,
@@ -949,7 +1051,7 @@ export class SupabaseStorageAdapter implements StorageAdapter {
       throw new Error(`Falha ao listar lançamentos: ${error.message}`);
     }
 
-    return (data ?? []).map(mapEntryRow);
+    return this.attachSplitsToEntries((data ?? []).map(mapEntryRow));
   }
 
   async listEntriesByDateRange(
@@ -978,7 +1080,7 @@ export class SupabaseStorageAdapter implements StorageAdapter {
       );
     }
 
-    return (data ?? []).map(mapEntryRow);
+    return this.attachSplitsToEntries((data ?? []).map(mapEntryRow));
   }
 
   async findEntryByExternalId(
@@ -1246,7 +1348,11 @@ export class SupabaseStorageAdapter implements StorageAdapter {
       throw new Error(`Falha ao consultar lançamento: ${error.message}`);
     }
 
-    return data ? mapEntryRow(data) : null;
+    if (!data) {
+      return null;
+    }
+    const [hydrated] = await this.attachSplitsToEntries([mapEntryRow(data)]);
+    return hydrated ?? null;
   }
 
   async updateEntry(
@@ -1300,6 +1406,9 @@ export class SupabaseStorageAdapter implements StorageAdapter {
     if (patch.pluggyBillId !== undefined) {
       updatePayload["pluggy_bill_id"] = patch.pluggyBillId;
     }
+    if (Object.keys(updatePayload).length === 0) {
+      updatePayload["updated_at"] = new Date().toISOString();
+    }
 
     const { data, error } = await this.client
       .from("entries")
@@ -1313,7 +1422,11 @@ export class SupabaseStorageAdapter implements StorageAdapter {
       throw new Error(`Falha ao atualizar lançamento: ${error.message}`);
     }
 
-    return data ? mapEntryRow(data) : null;
+    if (!data) {
+      return null;
+    }
+    const [hydrated] = await this.attachSplitsToEntries([mapEntryRow(data)]);
+    return hydrated ?? null;
   }
 
   async updateEntriesBulk(
@@ -1454,6 +1567,53 @@ export class SupabaseStorageAdapter implements StorageAdapter {
     }
 
     return data !== null;
+  }
+
+  async replaceEntrySplits(
+    userId: string,
+    entryId: string,
+    splits: readonly EntrySplit[],
+  ): Promise<EntrySplit[]> {
+    const { error: deleteError } = await this.client
+      .from("entry_splits")
+      .delete()
+      .eq("entry_id", entryId)
+      .eq("user_id", userId);
+
+    if (deleteError) {
+      throw new Error(
+        `Falha ao limpar divisão de categorias do lançamento: ${deleteError.message}`,
+      );
+    }
+
+    if (splits.length < 2) {
+      return [];
+    }
+
+    const rows = splits.map((split) => ({
+      entry_id: entryId,
+      user_id: userId,
+      category_id: split.categoryId,
+      amount_cents: split.amountCents,
+    }));
+
+    const { data, error: insertError } = await this.client
+      .from("entry_splits")
+      .insert(rows)
+      .select("*")
+      .returns<EntrySplitRow[]>();
+
+    if (insertError) {
+      throw new Error(
+        `Falha ao salvar divisão de categorias do lançamento: ${insertError.message}`,
+      );
+    }
+
+    return (data ?? []).map((row) => ({
+      id: row.id,
+      categoryId: row.category_id,
+      amountCents: row.amount_cents,
+    }));
   }
 
   async listRecurrences(userId: string): Promise<Recurrence[]> {

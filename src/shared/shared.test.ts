@@ -687,4 +687,238 @@ describe("Domínio compartilhado (src/shared)", () => {
       limitUsagePercent: 50,
     });
   });
+
+  it("valida splits em updateEntryRequestSchema e distribui gastos divididos (conta e fatura) em summarizeCompetencia sem dupla contagem", () => {
+    expect(
+      updateEntryRequestSchema.safeParse({
+        splits: [
+          { categoryId: "cat-mercado", amountCents: 20000 },
+          { categoryId: "cat-lazer", amountCents: 10000 },
+        ],
+      }).success,
+    ).toBe(true);
+    expect(updateEntryRequestSchema.safeParse({ splits: null }).success).toBe(
+      true,
+    );
+    // Menos de 2 categorias deve falhar
+    expect(
+      updateEntryRequestSchema.safeParse({
+        splits: [{ categoryId: "cat-mercado", amountCents: 30000 }],
+      }).success,
+    ).toBe(false);
+    // Categorias duplicadas devem falhar
+    expect(
+      updateEntryRequestSchema.safeParse({
+        splits: [
+          { categoryId: "cat-mercado", amountCents: 15000 },
+          { categoryId: "cat-mercado", amountCents: 15000 },
+        ],
+      }).success,
+    ).toBe(false);
+    // Valor inválido (<= 0) deve falhar
+    expect(
+      updateEntryRequestSchema.safeParse({
+        splits: [
+          { categoryId: "cat-mercado", amountCents: 0 },
+          { categoryId: "cat-lazer", amountCents: 10000 },
+        ],
+      }).success,
+    ).toBe(false);
+
+    const ts = "2026-12-01T10:00:00.000Z";
+    const categories: Category[] = [
+      {
+        id: "cat-mercado",
+        userId: "user-1",
+        name: "Mercado",
+        icon: "shopping-cart",
+        flavor: "maracuja",
+        isDefault: true,
+        sortOrder: 0,
+        monthlyLimitCents: 50000,
+        createdAt: ts,
+        updatedAt: ts,
+      },
+      {
+        id: "cat-moradia",
+        userId: "user-1",
+        name: "Moradia",
+        icon: "home",
+        flavor: "goiaba",
+        isDefault: true,
+        sortOrder: 1,
+        monthlyLimitCents: 30000,
+        createdAt: ts,
+        updatedAt: ts,
+      },
+      {
+        id: "cat-lazer",
+        userId: "user-1",
+        name: "Lazer",
+        icon: "sparkles",
+        flavor: "acai",
+        isDefault: true,
+        sortOrder: 2,
+        monthlyLimitCents: null,
+        createdAt: ts,
+        updatedAt: ts,
+      },
+    ];
+
+    const cards: Card[] = [
+      {
+        id: "card-nubank",
+        userId: "user-1",
+        name: "Nubank",
+        color: "acai",
+        createdAt: ts,
+        updatedAt: ts,
+      },
+    ];
+
+    const entries: Entry[] = [
+      {
+        id: "inc-1",
+        userId: "user-1",
+        kind: "income",
+        amountCents: 100000,
+        occurredOn: "2026-12-05",
+        competencia: "2026-12",
+        description: "Salário",
+        categoryId: null,
+        cardId: null,
+        recurrenceId: null,
+        recurrenceMonth: null,
+        createdAt: ts,
+        updatedAt: ts,
+      },
+      // Gasto da conta dividido em 3 categorias (total R$ 600,00 = 350 Mercado + 150 Moradia + 100 Lazer)
+      {
+        id: "exp-split-bank",
+        userId: "user-1",
+        kind: "expense",
+        amountCents: 60000,
+        occurredOn: "2026-12-08",
+        competencia: "2026-12",
+        description: "Pagamento fatura Nubank", // Mesmo com descrição parecida, split não cai em Pagamento de fatura
+        categoryId: "cat-mercado",
+        cardId: null,
+        recurrenceId: null,
+        recurrenceMonth: null,
+        splits: [
+          { categoryId: "cat-mercado", amountCents: 35000 },
+          { categoryId: "cat-moradia", amountCents: 15000 },
+          { categoryId: "cat-lazer", amountCents: 10000 },
+        ],
+        createdAt: ts,
+        updatedAt: ts,
+      },
+      // Gasto simples em Moradia R$ 200,00 -> Moradia total = 350 (passa teto de 300!)
+      {
+        id: "exp-simple-bank",
+        userId: "user-1",
+        kind: "expense",
+        amountCents: 20000,
+        occurredOn: "2026-12-09",
+        competencia: "2026-12",
+        description: "Conta de luz",
+        categoryId: "cat-moradia",
+        cardId: null,
+        recurrenceId: null,
+        recurrenceMonth: null,
+        createdAt: ts,
+        updatedAt: ts,
+      },
+      // Gasto na fatura dividido em 2 categorias (total R$ 250,00 = 150 Mercado + 100 Lazer)
+      {
+        id: "exp-split-card",
+        userId: "user-1",
+        kind: "expense",
+        amountCents: 25000,
+        occurredOn: "2026-12-10",
+        competencia: "2026-12",
+        description: "Compra Amazon",
+        categoryId: "cat-mercado",
+        cardId: "card-nubank",
+        recurrenceId: null,
+        recurrenceMonth: null,
+        splits: [
+          { categoryId: "cat-mercado", amountCents: 15000 },
+          { categoryId: "cat-lazer", amountCents: 10000 },
+        ],
+        createdAt: ts,
+        updatedAt: ts,
+      },
+    ];
+
+    const summary = summarizeCompetencia({
+      competencia: "2026-12",
+      entries,
+      categories,
+      cards,
+      now: new Date("2026-12-12T12:00:00.000Z"),
+    });
+
+    // Totais da conta sem dupla contagem
+    expect(summary.expenseCents).toBe(80000);
+    expect(summary.expenseCount).toBe(2);
+    expect(summary.sobraCents).toBe(20000);
+    expect(summary.invoicePayments.totalCents).toBe(0);
+
+    // Breakdown da conta + Teto de categoria
+    const mercado = summary.categoryBreakdown.find(
+      (i) => i.category.id === "cat-mercado",
+    );
+    const moradia = summary.categoryBreakdown.find(
+      (i) => i.category.id === "cat-moradia",
+    );
+    const lazer = summary.categoryBreakdown.find(
+      (i) => i.category.id === "cat-lazer",
+    );
+    expect(mercado).toMatchObject({
+      amountCents: 35000,
+      monthlyLimitCents: 50000,
+      limitUsagePercent: 70,
+    });
+    expect(moradia).toMatchObject({
+      amountCents: 35000,
+      monthlyLimitCents: 30000,
+      limitUsagePercent: 117,
+    });
+    expect(lazer).toMatchObject({
+      amountCents: 10000,
+      monthlyLimitCents: null,
+      limitUsagePercent: null,
+    });
+
+    // Tubo de Sobra reflete cada categoria dividida + sobra em Limão
+    expect(summary.tubeSegments).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: "Mercado", amountCents: 35000 }),
+        expect.objectContaining({ label: "Moradia", amountCents: 35000 }),
+        expect.objectContaining({ label: "Lazer", amountCents: 10000 }),
+        expect.objectContaining({
+          id: "sobra-limao",
+          flavor: "limao",
+          amountCents: 20000,
+        }),
+      ]),
+    );
+
+    // Fatura distribui breakdown por split sem alterar totalCents
+    expect(summary.invoices).toHaveLength(1);
+    expect(summary.invoices[0]?.totalCents).toBe(25000);
+    expect(summary.invoices[0]?.categoryBreakdown).toEqual([
+      expect.objectContaining({
+        category: expect.objectContaining({ id: "cat-mercado" }),
+        amountCents: 15000,
+        percentOfExpenses: 60,
+      }),
+      expect.objectContaining({
+        category: expect.objectContaining({ id: "cat-lazer" }),
+        amountCents: 10000,
+        percentOfExpenses: 40,
+      }),
+    ]);
+  });
 });

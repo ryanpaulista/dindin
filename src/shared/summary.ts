@@ -260,6 +260,7 @@ export function summarizeCompetencia({
   // Se o casal categorizou o lançamento manualmente (fora de "Outros"), a escolha vale.
   const isInvoicePaymentEntry = (entry: Entry): boolean => {
     if (entry.kind !== "expense" || entry.cardId !== null) return false;
+    if (entry.splits && entry.splits.length >= 2) return false;
     const category = entry.categoryId
       ? categoryById.get(entry.categoryId)
       : undefined;
@@ -317,6 +318,18 @@ export function summarizeCompetencia({
   const groupTotalsMap = new Map<string, number>();
   for (const entry of expenseEntries) {
     if (invoicePaymentIds.has(entry.id)) continue;
+    if (entry.splits && entry.splits.length >= 2) {
+      for (const split of entry.splits) {
+        const cat = categoryById.get(split.categoryId);
+        if (!cat) continue;
+        const key = cat.name.trim().toLowerCase();
+        groupTotalsMap.set(
+          key,
+          (groupTotalsMap.get(key) ?? 0) + split.amountCents,
+        );
+      }
+      continue;
+    }
     if (!entry.categoryId) continue;
     const cat = categoryById.get(entry.categoryId);
     if (!cat) continue;
@@ -411,6 +424,18 @@ export function summarizeCompetencia({
 
       const invoiceGroupTotals = new Map<string, number>();
       for (const item of items) {
+        if (item.entry.splits && item.entry.splits.length >= 2) {
+          for (const split of item.entry.splits) {
+            const cat = categoryById.get(split.categoryId);
+            if (!cat) continue;
+            const key = cat.name.trim().toLowerCase();
+            invoiceGroupTotals.set(
+              key,
+              (invoiceGroupTotals.get(key) ?? 0) + split.amountCents,
+            );
+          }
+          continue;
+        }
         if (!item.category) continue;
         const key = item.category.name.trim().toLowerCase();
         invoiceGroupTotals.set(

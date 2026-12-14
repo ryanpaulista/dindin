@@ -110,6 +110,12 @@ export interface Recurrence {
   updatedAt: string;
 }
 
+export interface EntrySplit {
+  id?: string;
+  categoryId: string;
+  amountCents: number;
+}
+
 export interface Entry {
   id: string;
   userId: string;
@@ -132,6 +138,8 @@ export interface Entry {
   pluggyBillId?: string | null;
   /** Quando o usuário revisou um Lançamento a revisar (ver GLOSSARY.md). */
   reviewedAt?: string | null;
+  /** Divisão opcional do gasto entre 2+ Categorias (ver GLOSSARY.md). */
+  splits?: EntrySplit[];
   createdAt: string;
   updatedAt: string;
 }
@@ -442,6 +450,12 @@ export const deleteCardResponseSchema = z.object({
 
 export type DeleteCardResponse = z.infer<typeof deleteCardResponseSchema>;
 
+export const entrySplitSchema = z.object({
+  id: z.string().min(1).optional(),
+  categoryId: z.string().min(1),
+  amountCents: amountCentsSchema,
+});
+
 export const entrySchema = z.object({
   id: z.string(),
   userId: z.string(),
@@ -464,6 +478,8 @@ export const entrySchema = z.object({
   pluggyBillId: z.string().nullable().optional(),
   /** Quando o usuário revisou um Lançamento a revisar (ver GLOSSARY.md). */
   reviewedAt: z.string().nullable().optional(),
+  /** Divisão opcional do gasto entre 2+ Categorias (ver GLOSSARY.md). */
+  splits: z.array(entrySplitSchema).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -535,6 +551,11 @@ export const updateEntryRequestSchema = z
     restoreOriginalDescription: z.boolean().optional(),
     /** "Manter em Outros": marca como revisado sem alterar o lançamento. */
     markReviewed: z.literal(true).optional(),
+    splits: z
+      .array(entrySplitSchema)
+      .min(2, "Divisão exige ao menos 2 categorias.")
+      .nullable()
+      .optional(),
     rulePattern: z
       .string()
       .trim()
@@ -542,8 +563,8 @@ export const updateEntryRequestSchema = z
       .max(80, "Padrão da regra deve ter no máximo 80 caracteres.")
       .optional(),
   })
-  .refine(
-    (data) =>
+  .superRefine((data, ctx) => {
+    const hasField =
       data.amountCents !== undefined ||
       data.occurredOn !== undefined ||
       data.competencia !== undefined ||
@@ -552,9 +573,29 @@ export const updateEntryRequestSchema = z
       data.description !== undefined ||
       data.isIgnored !== undefined ||
       data.restoreOriginalDescription === true ||
-      data.markReviewed === true,
-    { message: "Informe ao menos um campo para atualizar." },
-  );
+      data.markReviewed === true ||
+      data.splits !== undefined;
+    if (!hasField) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Informe ao menos um campo para atualizar.",
+      });
+    }
+    if (Array.isArray(data.splits)) {
+      const seen = new Set<string>();
+      for (const part of data.splits) {
+        if (seen.has(part.categoryId)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["splits"],
+            message: "Não repita a mesma categoria na divisão.",
+          });
+          break;
+        }
+        seen.add(part.categoryId);
+      }
+    }
+  });
 
 export type UpdateEntryRequest = z.infer<typeof updateEntryRequestSchema>;
 
