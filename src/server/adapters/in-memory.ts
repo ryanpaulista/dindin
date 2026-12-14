@@ -635,6 +635,24 @@ export class InMemoryStorageAdapter implements StorageAdapter {
       .map((entry) => this.hydrateEntry(entry));
   }
 
+  async listEntriesByCompetenciasForUsers(
+    userIds: readonly string[],
+    competencias: readonly Competencia[],
+  ): Promise<Entry[]> {
+    if (userIds.length === 0 || competencias.length === 0) {
+      return [];
+    }
+    const allowedUsers = new Set(userIds);
+    const allowedCompetencias = new Set(competencias);
+    return Array.from(this.entries.values())
+      .filter(
+        (entry) =>
+          allowedUsers.has(entry.userId) &&
+          allowedCompetencias.has(entry.competencia),
+      )
+      .map((entry) => ({ ...entry }));
+  }
+
   async listEntriesByDateRange(
     userIds: readonly string[],
     fromIso: string,
@@ -780,6 +798,12 @@ export class InMemoryStorageAdapter implements StorageAdapter {
       ...(input.pluggyBillId !== undefined
         ? { pluggyBillId: input.pluggyBillId }
         : {}),
+      ...(input.installmentNumber !== undefined
+        ? { installmentNumber: input.installmentNumber }
+        : {}),
+      ...(input.totalInstallments !== undefined
+        ? { totalInstallments: input.totalInstallments }
+        : {}),
       createdAt: timestamp,
       updatedAt: timestamp,
     };
@@ -871,6 +895,12 @@ export class InMemoryStorageAdapter implements StorageAdapter {
         : {}),
       ...(patch.pluggyBillId !== undefined
         ? { pluggyBillId: patch.pluggyBillId }
+        : {}),
+      ...(patch.installmentNumber !== undefined
+        ? { installmentNumber: patch.installmentNumber }
+        : {}),
+      ...(patch.totalInstallments !== undefined
+        ? { totalInstallments: patch.totalInstallments }
         : {}),
       updatedAt: now.toISOString(),
     };

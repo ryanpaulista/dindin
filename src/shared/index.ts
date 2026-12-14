@@ -102,6 +102,8 @@ export {
   reservesListResponseSchema,
   themeSchema,
   tubeSegmentSchema,
+  upcomingInstallmentItemSchema,
+  upcomingInstallmentMonthSchema,
   updateCardRequestSchema,
   updateCategoryRequestSchema,
   updateEntryRequestSchema,
@@ -185,6 +187,8 @@ export {
   type ReservesListResponse,
   type SummaryTubeSegment,
   type ThemeMode,
+  type UpcomingInstallmentItem,
+  type UpcomingInstallmentMonth,
   type UpdateCardPatch,
   type UpdateCardRequest,
   type UpdateCategoryPatch,
@@ -205,6 +209,13 @@ export {
   splitCurrencyParts,
   type CurrencyParts,
 } from "./currency.ts";
+export {
+  extractInstallmentInfo,
+  normalizeInstallmentBaseDescription,
+  stripInstallmentSuffixForDisplay,
+  type ExtractInstallmentParams,
+  type InstallmentInfo,
+} from "./installments.ts";
 export { isCreditCardPaymentDescription } from "./invoice-payment.ts";
 export {
   clampDateToCompetencia,

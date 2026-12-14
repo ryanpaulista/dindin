@@ -2,6 +2,7 @@ import {
   CARD_COLOR_IDS,
   COMPETENCIA_REGEX,
   RESERVE_INVESTMENT_TYPES,
+  extractInstallmentInfo,
   isCreditCardPaymentDescription,
   shiftCompetencia,
   type Card,
@@ -1403,6 +1404,16 @@ export async function syncPluggyConnection(
           }
         }
 
+        const installmentInfo =
+          account.type === "CREDIT" && kind === "expense"
+            ? extractInstallmentInfo({
+                metadata: tx.creditCardMetadata,
+                description: rawBankDescription,
+              })
+            : null;
+        const installmentNumber = installmentInfo?.installmentNumber ?? null;
+        const totalInstallments = installmentInfo?.totalInstallments ?? null;
+
         const categoryId =
           kind === "expense"
             ? await resolveExpenseCategoryId({
@@ -1443,6 +1454,8 @@ export async function syncPluggyConnection(
             manualOverride: false,
             pluggyAccountId: account.id,
             pluggyBillId,
+            installmentNumber,
+            totalInstallments,
           });
           if (isIgnored) {
             ignoredCount += 1;
@@ -1457,6 +1470,13 @@ export async function syncPluggyConnection(
           }
           if (existing.originalDescription == null) {
             overridePatch.originalDescription = rawBankDescription;
+          }
+          if (
+            existing.installmentNumber == null &&
+            installmentInfo !== null
+          ) {
+            overridePatch.installmentNumber = installmentInfo.installmentNumber;
+            overridePatch.totalInstallments = installmentInfo.totalInstallments;
           }
           if (Object.keys(overridePatch).length > 0) {
             entriesToUpdate.push({
@@ -1485,6 +1505,8 @@ export async function syncPluggyConnection(
           resolvedDescription !== existing.description ||
           nextOriginalDescription !== (existing.originalDescription ?? null) ||
           (pluggyBillId ?? null) !== (existing.pluggyBillId ?? null) ||
+          (installmentNumber ?? null) !== (existing.installmentNumber ?? null) ||
+          (totalInstallments ?? null) !== (existing.totalInstallments ?? null) ||
           (categoryId ?? null) !== (existing.categoryId ?? null) ||
           Boolean(effectiveIsIgnored) !== Boolean(existing.isIgnored) ||
           (effectiveIgnoreReason ?? null) !== (existing.ignoreReason ?? null);
@@ -1498,6 +1520,8 @@ export async function syncPluggyConnection(
               description: resolvedDescription,
               originalDescription: nextOriginalDescription,
               pluggyBillId,
+              installmentNumber,
+              totalInstallments,
               categoryId,
               isIgnored: effectiveIsIgnored,
               ignoreReason: effectiveIgnoreReason,

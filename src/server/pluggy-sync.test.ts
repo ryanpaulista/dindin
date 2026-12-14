@@ -2113,4 +2113,323 @@ describe("Seam 1 · Motor de Sincronização Pluggy, Regras, Webhook e Cron (#18
     expect(stored?.splits).toHaveLength(2);
   });
 
+  it("sincroniza parcelas via creditCardMetadata e fallback de descrição, enriquece manualOverride e projeta próximas faturas respeitando deduplicação e visão de casal", async () => {
+    const { app, pluggyAdapter, storageAdapter } = setupSyncTestHarness();
+
+    // Configura espaço de casal (Ryan + Julia)
+    const createHhRes = await app.request("/api/household", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer token-ryan",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ name: "Nosso dindin" }),
+    });
+    expect(createHhRes.status).toBe(201);
+    const { household } = (await createHhRes.json()) as {
+      household: { inviteCode: string };
+    };
+    const joinRes = await app.request("/api/household/join", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer token-julia",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ inviteCode: household.inviteCode }),
+    });
+    expect(joinRes.status).toBe(200);
+
+    // Conexão Pluggy do Ryan
+    await createRyanConnection(app);
+
+    // Conexão Pluggy da Julia com cartão próprio
+    pluggyAdapter.registerCredentials("client-julia", "secret-julia");
+    pluggyAdapter.seedItem({
+      id: "item-julia-itau",
+      connector: { id: 202, name: "Itaú" },
+      status: "UPDATED",
+    });
+    pluggyAdapter.seedAccounts("item-julia-itau", [
+      {
+        id: "acc-julia-credit",
+        itemId: "item-julia-itau",
+        type: "CREDIT",
+        subtype: "CREDIT_CARD",
+        name: "Itaú Personnalité",
+        number: "**** 1111",
+        balance: -300.0,
+        currencyCode: "BRL",
+      },
+    ]);
+    const juliaConnRes = await app.request("/api/pluggy/connections", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer token-julia",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        label: "Itaú Julia",
+        pluggyClientId: "client-julia",
+        pluggyClientSecret: "secret-julia",
+        pluggyItemId: "item-julia-itau",
+      }),
+    });
+    expect(juliaConnRes.status).toBe(201);
+
+    // Faturas do Ryan: Dez/2026 e Jan/2027 (com parcela 3/6 real já lançada na fatura de Jan!)
+    pluggyAdapter.seedBills("acc-ryan-credit", [
+      {
+        id: "bill-dec-2026",
+        dueDate: "2026-12-20T00:00:00.000Z",
+        totalAmount: 700.0,
+      },
+      {
+        id: "bill-jan-2027",
+        dueDate: "2027-01-20T00:00:00.000Z",
+        totalAmount: 500.0,
+      },
+    ]);
+
+    pluggyAdapter.seedTransactions("acc-ryan-credit", [
+      // Compra 1: via creditCardMetadata (2/6) em Dez/2026
+      {
+        id: "tx-ryan-notebook-2",
+        accountId: "acc-ryan-credit",
+        date: "2026-12-08T12:00:00.000Z",
+        description: "LOJA DELL",
+        amount: 500.0,
+        type: "DEBIT",
+        creditCardMetadata: {
+          billId: "bill-dec-2026",
+          installmentNumber: 2,
+          totalInstallments: 6,
+        },
+      },
+      // Parcela real 3/6 já sincronizada na fatura de Jan/2027 -> deve deduplicar na projeção
+      {
+        id: "tx-ryan-notebook-3",
+        accountId: "acc-ryan-credit",
+        date: "2026-12-10T12:00:00.000Z",
+        description: "LOJA DELL 03/06",
+        amount: 500.0,
+        type: "DEBIT",
+        creditCardMetadata: {
+          billId: "bill-jan-2027",
+          installmentNumber: 3,
+          totalInstallments: 6,
+        },
+      },
+      // Compra 2: via fallback de descrição (sem metadados de parcela) -> 2/3
+      {
+        id: "tx-ryan-magalu-2",
+        accountId: "acc-ryan-credit",
+        date: "2026-12-09T12:00:00.000Z",
+        description: "MAGALU - 2/3",
+        amount: 200.0,
+        type: "DEBIT",
+        creditCardMetadata: {
+          billId: "bill-dec-2026",
+        },
+      },
+      // Compra 3: inicialmente sem parcela para testar enriquecimento em manualOverride=true
+      {
+        id: "tx-ryan-override-later",
+        accountId: "acc-ryan-credit",
+        date: "2026-12-11T12:00:00.000Z",
+        description: "KABUM INFORMATICA",
+        amount: 100.0,
+        type: "DEBIT",
+        creditCardMetadata: {
+          billId: "bill-dec-2026",
+        },
+      },
+    ]);
+
+    // Fatura da Julia: compra parcelada 1/4 via fallback de descrição
+    pluggyAdapter.seedBills("acc-julia-credit", [
+      {
+        id: "bill-julia-dec",
+        dueDate: "2026-12-22T00:00:00.000Z",
+        totalAmount: 300.0,
+      },
+    ]);
+    pluggyAdapter.seedTransactions("acc-julia-credit", [
+      {
+        id: "tx-julia-sofa-1",
+        accountId: "acc-julia-credit",
+        date: "2026-12-07T12:00:00.000Z",
+        description: "TOKSTOK PARCELA 01 DE 04",
+        amount: 300.0,
+        type: "DEBIT",
+        creditCardMetadata: {
+          billId: "bill-julia-dec",
+        },
+      },
+    ]);
+
+    // Sincroniza Ryan e Julia
+    const syncRyan1 = await app.request("/api/pluggy/sync", {
+      method: "POST",
+      headers: { Authorization: "Bearer token-ryan" },
+    });
+    expect(syncRyan1.status).toBe(200);
+
+    const syncJulia1 = await app.request("/api/pluggy/sync", {
+      method: "POST",
+      headers: { Authorization: "Bearer token-julia" },
+    });
+    expect(syncJulia1.status).toBe(200);
+
+    // Edita manualmente tx-ryan-override-later (manualOverride=true)
+    const existingOverride = await storageAdapter.findEntryByExternalId(
+      "user-ryan",
+      "pluggy",
+      "tx-ryan-override-later",
+    );
+    expect(existingOverride).toBeTruthy();
+    expect(existingOverride?.installmentNumber ?? null).toBeNull();
+
+    const patchRes = await app.request(`/api/entries/${existingOverride!.id}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: "Bearer token-ryan",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ description: "Placa de vídeo" }),
+    });
+    expect(patchRes.status).toBe(200);
+
+    // Re-sincroniza Ryan agora com metadados de parcela 1/2 na transação já editada manualmente
+    pluggyAdapter.seedTransactions("acc-ryan-credit", [
+      {
+        id: "tx-ryan-notebook-2",
+        accountId: "acc-ryan-credit",
+        date: "2026-12-08T12:00:00.000Z",
+        description: "LOJA DELL",
+        amount: 500.0,
+        type: "DEBIT",
+        creditCardMetadata: {
+          billId: "bill-dec-2026",
+          installmentNumber: 2,
+          totalInstallments: 6,
+        },
+      },
+      {
+        id: "tx-ryan-notebook-3",
+        accountId: "acc-ryan-credit",
+        date: "2026-12-10T12:00:00.000Z",
+        description: "LOJA DELL 03/06",
+        amount: 500.0,
+        type: "DEBIT",
+        creditCardMetadata: {
+          billId: "bill-jan-2027",
+          installmentNumber: 3,
+          totalInstallments: 6,
+        },
+      },
+      {
+        id: "tx-ryan-magalu-2",
+        accountId: "acc-ryan-credit",
+        date: "2026-12-09T12:00:00.000Z",
+        description: "MAGALU - 2/3",
+        amount: 200.0,
+        type: "DEBIT",
+        creditCardMetadata: {
+          billId: "bill-dec-2026",
+        },
+      },
+      {
+        id: "tx-ryan-override-later",
+        accountId: "acc-ryan-credit",
+        date: "2026-12-11T12:00:00.000Z",
+        description: "KABUM INFORMATICA 01/02",
+        amount: 100.0,
+        type: "DEBIT",
+        creditCardMetadata: {
+          billId: "bill-dec-2026",
+          installmentNumber: 1,
+          totalInstallments: 2,
+        },
+      },
+    ]);
+
+    const syncRyan2 = await app.request("/api/pluggy/sync", {
+      method: "POST",
+      headers: { Authorization: "Bearer token-ryan" },
+    });
+    expect(syncRyan2.status).toBe(200);
+
+    // Enriquecimento preservou descrição manual e preencheu parcela 1/2
+    const enriched = await storageAdapter.findEntryByExternalId(
+      "user-ryan",
+      "pluggy",
+      "tx-ryan-override-later",
+    );
+    expect(enriched?.description).toBe("Placa de vídeo");
+    expect(enriched?.manualOverride).toBe(true);
+    expect(enriched?.installmentNumber).toBe(1);
+    expect(enriched?.totalInstallments).toBe(2);
+
+    // GET /api/months/2026-12?owner=me (somente Ryan)
+    const meMonth = (await (
+      await app.request("/api/months/2026-12?owner=me", {
+        headers: { Authorization: "Bearer token-ryan" },
+      })
+    ).json()) as MonthSummaryResponse;
+
+    expect(meMonth.upcomingInstallments.map((m) => m.competencia)).toEqual([
+      "2027-01",
+      "2027-02",
+      "2027-03",
+      "2027-04",
+    ]);
+    // 2027-01 para Ryan: Notebook 3/6 (REAL, sem duplicata), Magalu 3/3 (proj), Placa de vídeo 2/2 (proj)
+    expect(meMonth.upcomingInstallments[0]).toMatchObject({
+      competencia: "2027-01",
+      installmentCount: 3,
+      totalCents: 50000 + 20000 + 10000,
+    });
+    expect(
+      meMonth.upcomingInstallments[0]?.items.find(
+        (i) => i.installmentNumber === 3 && i.totalInstallments === 6,
+      )?.isProjected,
+    ).toBe(false);
+
+    // GET /api/months/2026-12?owner=partner (somente Julia: TokStok 1/4 -> 2/4, 3/4, 4/4)
+    const partnerMonth = (await (
+      await app.request("/api/months/2026-12?owner=partner", {
+        headers: { Authorization: "Bearer token-ryan" },
+      })
+    ).json()) as MonthSummaryResponse;
+
+    expect(partnerMonth.upcomingInstallments.map((m) => m.competencia)).toEqual([
+      "2027-01",
+      "2027-02",
+      "2027-03",
+    ]);
+    expect(partnerMonth.upcomingInstallments[0]).toMatchObject({
+      competencia: "2027-01",
+      installmentCount: 1,
+      totalCents: 30000,
+    });
+
+    // GET /api/months/2026-12?owner=all (Casal: Ryan + Julia)
+    const allMonth = (await (
+      await app.request("/api/months/2026-12?owner=all", {
+        headers: { Authorization: "Bearer token-ryan" },
+      })
+    ).json()) as MonthSummaryResponse;
+
+    expect(allMonth.upcomingInstallments[0]).toMatchObject({
+      competencia: "2027-01",
+      installmentCount: 4,
+      totalCents: 50000 + 30000 + 20000 + 10000,
+    });
+    expect(allMonth.upcomingInstallments[1]).toMatchObject({
+      competencia: "2027-02",
+      installmentCount: 2,
+      totalCents: 50000 + 30000,
+    });
+  });
+
 });

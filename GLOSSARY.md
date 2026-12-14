@@ -32,6 +32,10 @@ _Avoid_: Conta do cartão, boleto do cartão, gasto consolidado
 O **Lançamento** de gasto na conta bancária que quita uma **Fatura** (reconhecido pela descrição do extrato). Conta no total de gastos e na **Sobra** do mês, mas fica fora das **Categorias** (não cai em "Outros") e é exibido somado como "Total pago" no cabeçalho da seção de **Faturas** do Painel.
 _Avoid_: Gasto de fatura, categoria Faturas
 
+**Parcela**:
+Uma ocorrência mensal de compra parcelada no **Cartão** (ex.: `2/6`), identificada automaticamente na sincronização da **Conexão Open Finance (Meu Pluggy)** via `creditCardMetadata` ou padrão na descrição do extrato, usada para exibir a posição na **Fatura** e projetar sem duplicação o total de parcelas previstas nas próximas faturas (até 6 meses à frente).
+_Avoid_: Prestação avulsa, recorrência infinita, parcelamento manual
+
 **Sobra**:
 O valor restante em uma **Competência**, obtido pela diferença entre o total de entradas e o total de gastos daquele mês; pode ser negativa quando os gastos superam os ganhos.
 _Avoid_: Lucro, saldo bancário, economia líquida
