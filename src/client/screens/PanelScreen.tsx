@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Repeat,
   RotateCcw,
+  Split,
   Tag,
   X,
 } from "lucide-react";
@@ -37,6 +38,12 @@ import {
   EntryOriginBanner,
   formatEntryOriginTag,
 } from "../components/EntryOriginBanner.tsx";
+import {
+  EntrySplitsEditor,
+  buildInitialEditableSplits,
+  validateEditableSplits,
+  type EditableEntrySplit,
+} from "../components/EntrySplitsEditor.tsx";
 import { FloatingDock, type DockTab } from "../components/FloatingDock.tsx";
 import { InvoiceCategoryBreakdown } from "../components/InvoiceCategoryBreakdown.tsx";
 import { OwnerScopeSelector } from "../components/OwnerScopeSelector.tsx";
@@ -162,6 +169,10 @@ export function PanelScreen({
   const [entryDescription, setEntryDescription] = useState<string>("");
   const [restoreOriginal, setRestoreOriginal] = useState(false);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>("");
+  const [isSplitMode, setIsSplitMode] = useState(false);
+  const [editableSplits, setEditableSplits] = useState<EditableEntrySplit[]>(
+    [],
+  );
   const [selectedCompetencia, setSelectedCompetencia] =
     useState<Competencia>(competencia);
   const [rememberRule, setRememberRule] = useState(false);
@@ -182,6 +193,14 @@ export function PanelScreen({
     [summary],
   );
 
+  const categoryById = useMemo(() => {
+    const map = new Map<string, Category>();
+    for (const cat of allCategories) {
+      map.set(cat.id, cat);
+    }
+    return map;
+  }, [allCategories]);
+
   const categoryKeyById = useMemo(() => {
     const map = new Map<string, string>();
     for (const cat of allCategories) {
@@ -199,7 +218,10 @@ export function PanelScreen({
   }, [summary]);
 
   const expensesByCategoryKey = useMemo(() => {
-    const grouped = new Map<string, Entry[]>();
+    const grouped = new Map<
+      string,
+      Array<{ entry: Entry; partAmountCents: number; isSplit: boolean }>
+    >();
     if (!summary) {
       return grouped;
     }
@@ -211,22 +233,34 @@ export function PanelScreen({
         entry.kind !== "expense" ||
         entry.isIgnored === true ||
         entry.cardId !== null ||
-        !entry.categoryId ||
         invoicePaymentIds.has(entry.id)
       ) {
+        continue;
+      }
+      if (entry.splits && entry.splits.length >= 2) {
+        for (const split of entry.splits) {
+          const key = categoryKeyById.get(split.categoryId);
+          if (!key) continue;
+          const list = grouped.get(key) ?? [];
+          list.push({ entry, partAmountCents: split.amountCents, isSplit: true });
+          grouped.set(key, list);
+        }
+        continue;
+      }
+      if (!entry.categoryId) {
         continue;
       }
       const key = categoryKeyById.get(entry.categoryId);
       if (!key) continue;
       const list = grouped.get(key) ?? [];
-      list.push(entry);
+      list.push({ entry, partAmountCents: entry.amountCents, isSplit: false });
       grouped.set(key, list);
     }
     for (const list of grouped.values()) {
       list.sort(
         (a, b) =>
-          b.occurredOn.localeCompare(a.occurredOn) ||
-          b.createdAt.localeCompare(a.createdAt),
+          b.entry.occurredOn.localeCompare(a.entry.occurredOn) ||
+          b.entry.createdAt.localeCompare(a.entry.createdAt),
       );
     }
     return grouped;
@@ -253,13 +287,58 @@ export function PanelScreen({
     if (!onUpdateEntry) {
       return;
     }
+    const hasSplits = Boolean(entry.splits && entry.splits.length >= 2);
+    const owned = allCategories.filter((cat) => cat.userId === entry.userId);
+    const sheetCats = owned.length > 0 ? owned : (summary?.categories ?? []);
+
     setCategorizingEntry(entry);
     setEntryDescription(entry.description);
     setRestoreOriginal(false);
     setSelectedCategoryId(entry.categoryId ?? "");
+    setIsSplitMode(hasSplits);
+    setEditableSplits(
+      hasSplits
+        ? buildInitialEditableSplits({
+            totalCents: entry.amountCents,
+            existingSplits: entry.splits,
+            primaryCategoryId: entry.categoryId,
+            categories: sheetCats,
+          })
+        : [],
+    );
     setSelectedCompetencia(entry.competencia);
-    setRememberRule(!isDemo && fromOutros && entry.externalSource != null);
+    setRememberRule(
+      !isDemo && !hasSplits && fromOutros && entry.externalSource != null,
+    );
     setIgnoreInTotals(Boolean(entry.isIgnored));
+    setCategorizeError(null);
+  };
+
+  const handleStartSplitMode = () => {
+    if (!categorizingEntry || ownerCategoriesForSheet.length < 2) {
+      return;
+    }
+    setEditableSplits(
+      buildInitialEditableSplits({
+        totalCents: categorizingEntry.amountCents,
+        primaryCategoryId: selectedCategoryId || categorizingEntry.categoryId,
+        categories: ownerCategoriesForSheet,
+      }),
+    );
+    setIsSplitMode(true);
+    setRememberRule(false);
+    setCategorizeError(null);
+  };
+
+  const handleUndoSplitMode = () => {
+    const fallbackCategoryId =
+      selectedCategoryId ||
+      categorizingEntry?.categoryId ||
+      editableSplits[0]?.categoryId ||
+      ownerCategoriesForSheet[0]?.id ||
+      "";
+    setSelectedCategoryId(fallbackCategoryId);
+    setIsSplitMode(false);
     setCategorizeError(null);
   };
 
@@ -268,6 +347,8 @@ export function PanelScreen({
       return;
     }
     setCategorizingEntry(null);
+    setIsSplitMode(false);
+    setEditableSplits([]);
     setCategorizeError(null);
   };
 
@@ -294,7 +375,36 @@ export function PanelScreen({
       !shouldRestore &&
       trimmedDescription.length > 0 &&
       trimmedDescription !== baselineDescription;
+
+    const hadInitialSplits = Boolean(
+      categorizingEntry.splits && categorizingEntry.splits.length >= 2,
+    );
+    let splitsToSave: ReturnType<typeof validateEditableSplits> | null = null;
+    let splitsChanged = false;
+    const undoSplits = hadInitialSplits && !isSplitMode;
+
+    if (isSplitMode) {
+      splitsToSave = validateEditableSplits(
+        editableSplits,
+        categorizingEntry.amountCents,
+      );
+      if (!splitsToSave.ok) {
+        setCategorizeError(splitsToSave.message);
+        return;
+      }
+      const prevSplits = categorizingEntry.splits ?? [];
+      splitsChanged =
+        !hadInitialSplits ||
+        prevSplits.length !== splitsToSave.splits.length ||
+        splitsToSave.splits.some(
+          (part, idx) =>
+            prevSplits[idx]?.categoryId !== part.categoryId ||
+            prevSplits[idx]?.amountCents !== part.amountCents,
+        );
+    }
+
     const categoryChanged =
+      !isSplitMode &&
       selectedCategoryId.length > 0 &&
       selectedCategoryId !== (categorizingEntry.categoryId ?? "");
     const competenciaChanged =
@@ -304,6 +414,8 @@ export function PanelScreen({
 
     if (
       !categoryChanged &&
+      !splitsChanged &&
+      !undoSplits &&
       !competenciaChanged &&
       !ignoreChanged &&
       !descriptionChanged &&
@@ -322,16 +434,28 @@ export function PanelScreen({
           : descriptionChanged
             ? { description: trimmedDescription }
             : {}),
-        ...(categoryChanged ? { categoryId: selectedCategoryId } : {}),
+        ...(isSplitMode && splitsChanged && splitsToSave?.ok
+          ? { splits: splitsToSave.splits }
+          : {}),
+        ...(undoSplits
+          ? {
+              splits: null,
+              ...(selectedCategoryId ? { categoryId: selectedCategoryId } : {}),
+            }
+          : !isSplitMode && categoryChanged
+            ? { categoryId: selectedCategoryId }
+            : {}),
         ...(competenciaChanged ? { competencia: selectedCompetencia } : {}),
         ...(ignoreChanged ? { isIgnored: ignoreInTotals } : {}),
         ...(!isDemo &&
+        !isSplitMode &&
         categorizingEntry.externalSource != null &&
         categoryChanged &&
         rememberRule
           ? { applyCategoryRule: true }
           : {}),
         ...(!isDemo &&
+        !isSplitMode &&
         categorizingEntry.externalSource != null &&
         isCustomAlias &&
         rememberRule
@@ -343,6 +467,8 @@ export function PanelScreen({
       };
       await onUpdateEntry(categorizingEntry.id, patch);
       setCategorizingEntry(null);
+      setIsSplitMode(false);
+      setEditableSplits([]);
     } catch (error) {
       setCategorizeError(
         error instanceof Error
@@ -856,99 +982,113 @@ export function PanelScreen({
                           {isExpanded && categoryEntries.length > 0 && (
                             <div className="border-t border-border bg-ground/60 px-[14px] py-1.5">
                               <ul className="flex flex-col divide-y divide-border">
-                                {categoryEntries.map((entry) => {
-                                  const cardName = entry.cardId
-                                    ? cardNameById.get(entry.cardId)
-                                    : undefined;
-                                  const ownerLabel = showOwnerBadge
-                                    ? memberLabels[entry.userId]
-                                    : undefined;
-                                  const originTag = formatEntryOriginTag(
-                                    entry,
-                                    accountOrigins,
-                                    {
-                                      showManual: hasMixedOrigins,
-                                      skipIfEquals: cardName,
-                                    },
-                                  );
-                                  const metaParts = [
-                                    formatDayMonth(entry.occurredOn),
-                                    cardName,
-                                    originTag,
-                                  ].filter(Boolean);
+                                {categoryEntries.map(
+                                  ({ entry, partAmountCents, isSplit }) => {
+                                    const cardName = entry.cardId
+                                      ? cardNameById.get(entry.cardId)
+                                      : undefined;
+                                    const ownerLabel = showOwnerBadge
+                                      ? memberLabels[entry.userId]
+                                      : undefined;
+                                    const originTag = formatEntryOriginTag(
+                                      entry,
+                                      accountOrigins,
+                                      {
+                                        showManual: hasMixedOrigins,
+                                        skipIfEquals: cardName,
+                                      },
+                                    );
+                                    const splitSubtitle = isSplit
+                                      ? `de ${formatDisplayCurrency(entry.amountCents, hideValues)}`
+                                      : undefined;
+                                    const metaParts = [
+                                      formatDayMonth(entry.occurredOn),
+                                      splitSubtitle,
+                                      cardName,
+                                      originTag,
+                                    ].filter(Boolean);
 
-                                  const content = (
-                                    <>
-                                      <div className="min-w-0 flex-1 pr-2 text-left">
-                                        <div className="flex items-center gap-1.5">
-                                          <span className="truncate text-[13px] font-medium text-ink">
-                                            {entry.description}
+                                    const content = (
+                                      <>
+                                        <div className="min-w-0 flex-1 pr-2 text-left">
+                                          <div className="flex items-center gap-1.5">
+                                            <span className="truncate text-[13px] font-medium text-ink">
+                                              {entry.description}
+                                            </span>
+                                            {isSplit && (
+                                              <span className="shrink-0 rounded-full bg-surface-frost px-2 py-0.5 text-[10px] font-semibold text-ink-muted">
+                                                Dividido
+                                              </span>
+                                            )}
+                                            {ownerLabel && (
+                                              <span className="inline-flex shrink-0 items-center rounded-full bg-surface-frost px-2 py-0.5 text-[10px] font-semibold text-ink-muted">
+                                                {ownerLabel}
+                                              </span>
+                                            )}
+                                            {entry.recurrenceId !== null && (
+                                              <span className="shrink-0 rounded-full bg-surface-frost px-2 py-0.5 text-[10px] font-semibold text-ink-muted">
+                                                Fixo
+                                              </span>
+                                            )}
+                                          </div>
+                                          <p className="mt-0.5 text-[11px] font-medium text-ink-muted tabular-nums">
+                                            {metaParts.join(" · ")}
+                                          </p>
+                                        </div>
+
+                                        <div className="flex shrink-0 flex-col items-end gap-0.5">
+                                          <span className="text-[13px] font-semibold leading-tight text-ink tabular-nums">
+                                            {formatDisplayCurrency(
+                                              partAmountCents,
+                                              hideValues,
+                                            )}
                                           </span>
-                                          {ownerLabel && (
-                                            <span className="inline-flex shrink-0 items-center rounded-full bg-surface-frost px-2 py-0.5 text-[10px] font-semibold text-ink-muted">
-                                              {ownerLabel}
-                                            </span>
-                                          )}
-                                          {entry.recurrenceId !== null && (
-                                            <span className="shrink-0 rounded-full bg-surface-frost px-2 py-0.5 text-[10px] font-semibold text-ink-muted">
-                                              Fixo
-                                            </span>
-                                          )}
+                                          {onUpdateEntry &&
+                                            (isOutros && !isSplit ? (
+                                              <span className="inline-flex items-center gap-1 rounded-full bg-accent-limao-soft px-2 py-0.5 text-[10px] font-semibold leading-none text-accent-limao-text">
+                                                <Tag
+                                                  className="h-2.5 w-2.5"
+                                                  strokeWidth={2.2}
+                                                />
+                                                Categorizar
+                                              </span>
+                                            ) : (
+                                              <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-ink-soft">
+                                                Editar
+                                                <ChevronRight
+                                                  className="h-3 w-3"
+                                                  strokeWidth={2}
+                                                />
+                                              </span>
+                                            ))}
                                         </div>
-                                        <p className="mt-0.5 text-[11px] font-medium text-ink-muted">
-                                          {metaParts.join(" · ")}
-                                        </p>
-                                      </div>
+                                      </>
+                                    );
 
-                                      <div className="flex shrink-0 flex-col items-end gap-0.5">
-                                        <span className="text-[13px] font-semibold leading-tight text-ink tabular-nums">
-                                          {formatDisplayCurrency(
-                                            entry.amountCents,
-                                            hideValues,
-                                          )}
-                                        </span>
-                                        {onUpdateEntry &&
-                                          (isOutros ? (
-                                            <span className="inline-flex items-center gap-1 rounded-full bg-accent-limao-soft px-2 py-0.5 text-[10px] font-semibold leading-none text-accent-limao-text">
-                                              <Tag
-                                                className="h-2.5 w-2.5"
-                                                strokeWidth={2.2}
-                                              />
-                                              Categorizar
-                                            </span>
-                                          ) : (
-                                            <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-ink-soft">
-                                              Editar
-                                              <ChevronRight
-                                                className="h-3 w-3"
-                                                strokeWidth={2}
-                                              />
-                                            </span>
-                                          ))}
-                                      </div>
-                                    </>
-                                  );
-
-                                  return (
-                                    <li key={entry.id}>
-                                      {onUpdateEntry ? (
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            openCategorizeSheet(entry, isOutros)
-                                          }
-                                          className="flex w-full items-center justify-between gap-2 py-2.5 transition-opacity hover:opacity-80"
-                                        >
-                                          {content}
-                                        </button>
-                                      ) : (
-                                        <div className="flex items-center justify-between gap-2 py-2.5">
-                                          {content}
-                                        </div>
-                                      )}
-                                    </li>
-                                  );
-                                })}
+                                    return (
+                                      <li key={`${entry.id}-${categoryKey}`}>
+                                        {onUpdateEntry ? (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              openCategorizeSheet(
+                                                entry,
+                                                isOutros,
+                                              )
+                                            }
+                                            className="flex w-full items-center justify-between gap-2 py-2.5 transition-opacity hover:opacity-80"
+                                          >
+                                            {content}
+                                          </button>
+                                        ) : (
+                                          <div className="flex items-center justify-between gap-2 py-2.5">
+                                            {content}
+                                          </div>
+                                        )}
+                                      </li>
+                                    );
+                                  },
+                                )}
                               </ul>
                             </div>
                           )}
@@ -1146,23 +1286,64 @@ export function PanelScreen({
                         {isExpanded && (() => {
                           const rawFilter =
                             invoiceCategoryFilterByCard[invoice.card.id] ?? null;
+                          const findSplitPartForKey = (
+                            entry: Entry,
+                            targetKey: string,
+                          ): {
+                            amountCents: number;
+                            category: Category | null;
+                          } | null => {
+                            if (!entry.splits || entry.splits.length < 2) {
+                              return null;
+                            }
+                            let sum = 0;
+                            let matchedCategory: Category | null = null;
+                            for (const split of entry.splits) {
+                              if (
+                                categoryKeyById.get(split.categoryId) ===
+                                targetKey
+                              ) {
+                                sum += split.amountCents;
+                                matchedCategory =
+                                  matchedCategory ??
+                                  categoryById.get(split.categoryId) ??
+                                  null;
+                              }
+                            }
+                            return sum > 0
+                              ? { amountCents: sum, category: matchedCategory }
+                              : null;
+                          };
+                          const matchesInvoiceFilter = (
+                            item: (typeof invoice.items)[number],
+                            targetKey: string,
+                          ): boolean => {
+                            if (
+                              item.entry.splits &&
+                              item.entry.splits.length >= 2
+                            ) {
+                              return (
+                                findSplitPartForKey(item.entry, targetKey) !==
+                                null
+                              );
+                            }
+                            return (
+                              item.category !== null &&
+                              normalizeCategoryKey(item.category.name) ===
+                                targetKey
+                            );
+                          };
                           const hasFilterMatch =
                             rawFilter !== null &&
-                            invoice.items.some(
-                              ({ category }) =>
-                                category !== null &&
-                                normalizeCategoryKey(category.name) ===
-                                  rawFilter,
+                            invoice.items.some((item) =>
+                              matchesInvoiceFilter(item, rawFilter),
                             );
                           const activeCategoryFilter = hasFilterMatch
                             ? rawFilter
                             : null;
                           const visibleItems = activeCategoryFilter
-                            ? invoice.items.filter(
-                                ({ category }) =>
-                                  category !== null &&
-                                  normalizeCategoryKey(category.name) ===
-                                    activeCategoryFilter,
+                            ? invoice.items.filter((item) =>
+                                matchesInvoiceFilter(item, activeCategoryFilter),
                               )
                             : invoice.items;
 
@@ -1184,17 +1365,48 @@ export function PanelScreen({
                               <ul className="flex flex-col divide-y divide-border">
                                 {visibleItems.map(
                                   ({ entry, category, isFixed }) => {
-                                    const dotColor = category
-                                      ? CATEGORY_FLAVORS[category.flavor][theme]
-                                          .color
+                                    const isSplit = Boolean(
+                                      entry.splits && entry.splits.length >= 2,
+                                    );
+                                    const filteredPart =
+                                      activeCategoryFilter && isSplit
+                                        ? findSplitPartForKey(
+                                            entry,
+                                            activeCategoryFilter,
+                                          )
+                                        : null;
+                                    const effectiveCategory =
+                                      filteredPart?.category ?? category;
+                                    const displayedAmountCents =
+                                      filteredPart?.amountCents ??
+                                      entry.amountCents;
+                                    const dotColor = effectiveCategory
+                                      ? CATEGORY_FLAVORS[
+                                          effectiveCategory.flavor
+                                        ][theme].color
                                       : "var(--dindin-ink-soft)";
                                     const ownerLabel = showOwnerBadge
                                       ? memberLabels[entry.userId]
                                       : undefined;
                                     const isOutrosItem =
+                                      !isSplit &&
                                       category !== null &&
                                       normalizeCategoryKey(category.name) ===
                                         "outros";
+                                    const splitCategoryNames = isSplit
+                                      ? (entry.splits ?? [])
+                                          .map(
+                                            (split) =>
+                                              categoryById.get(split.categoryId)
+                                                ?.name,
+                                          )
+                                          .filter(Boolean)
+                                      : [];
+                                    const invoiceSubtitle = filteredPart
+                                      ? `${effectiveCategory?.name ?? "Gasto"} · de ${formatDisplayCurrency(entry.amountCents, hideValues)} · ${formatDayMonth(entry.occurredOn)}`
+                                      : isSplit && splitCategoryNames.length > 0
+                                        ? `${splitCategoryNames.join(" + ")} · ${formatDayMonth(entry.occurredOn)}`
+                                        : `${category?.name ?? "Gasto"} · ${formatDayMonth(entry.occurredOn)}`;
                                     const canCategorize = Boolean(onUpdateEntry);
                                     const rowInner = (
                                       <>
@@ -1210,6 +1422,11 @@ export function PanelScreen({
                                             <span className="truncate font-medium text-ink">
                                               {entry.description}
                                             </span>
+                                            {isSplit && (
+                                              <span className="shrink-0 rounded-full bg-surface-frost px-2 py-0.5 text-[10px] font-semibold text-ink-muted">
+                                                Dividido
+                                              </span>
+                                            )}
                                             {ownerLabel && (
                                               <span className="inline-flex shrink-0 items-center rounded-full bg-surface-frost px-2 py-0.5 text-[10px] font-semibold text-ink-muted">
                                                 {ownerLabel}
@@ -1221,15 +1438,14 @@ export function PanelScreen({
                                               </span>
                                             )}
                                           </div>
-                                          <p className="mt-0.5 pl-4 text-[11px] font-medium text-ink-muted">
-                                            {category?.name ?? "Gasto"} ·{" "}
-                                            {formatDayMonth(entry.occurredOn)}
+                                          <p className="mt-0.5 pl-4 text-[11px] font-medium text-ink-muted tabular-nums">
+                                            {invoiceSubtitle}
                                           </p>
                                         </div>
                                         <div className="flex shrink-0 flex-col items-end gap-1">
                                           <span className="font-semibold text-ink tabular-nums">
                                             {formatDisplayCurrency(
-                                              entry.amountCents,
+                                              displayedAmountCents,
                                               hideValues,
                                             )}
                                           </span>
@@ -1418,68 +1634,95 @@ export function PanelScreen({
                     )}
                 </div>
 
-                <div>
-                  <div className="mb-2 flex items-center justify-between">
-                    <span className="text-[12px] font-semibold text-ink-muted">
-                      Escolha a categoria
-                    </span>
-                    {onOpenCategories && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCategorizingEntry(null);
-                          onOpenCategories();
-                        }}
-                        className="text-[12px] font-semibold text-accent-limao-text hover:opacity-80"
-                      >
-                        + Gerenciar
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    {ownerCategoriesForSheet.map((cat) => {
-                      const catPalette = CATEGORY_FLAVORS[cat.flavor][theme];
-                      const isSelected = selectedCategoryId === cat.id;
-                      return (
-                        <button
-                          key={cat.id}
-                          type="button"
-                          aria-pressed={isSelected}
-                          onClick={() => {
-                            setSelectedCategoryId(cat.id);
-                            setCategorizeError(null);
-                          }}
-                          className={`flex items-center gap-2.5 rounded-[14px] border px-3 py-2.5 text-left transition-all ${
-                            isSelected
-                              ? "border-accent-limao bg-accent-limao-soft/50"
-                              : "border-border bg-ground hover:border-border-strong"
-                          }`}
-                        >
-                          <span
-                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px]"
-                            style={{ backgroundColor: catPalette.softBg }}
+                {isSplitMode ? (
+                  <EntrySplitsEditor
+                    totalCents={categorizingEntry.amountCents}
+                    categories={ownerCategoriesForSheet}
+                    theme={theme}
+                    value={editableSplits}
+                    onChange={(next) => {
+                      setEditableSplits(next);
+                      setCategorizeError(null);
+                    }}
+                    onUndoSplit={handleUndoSplitMode}
+                    disabled={isSavingCategory}
+                  />
+                ) : (
+                  <div>
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <span className="text-[12px] font-semibold text-ink-muted">
+                        Categoria
+                      </span>
+                      <div className="flex items-center gap-3">
+                        {ownerCategoriesForSheet.length >= 2 && (
+                          <button
+                            type="button"
+                            onClick={handleStartSplitMode}
+                            className="inline-flex items-center gap-1 text-[12px] font-semibold text-ink-muted transition-colors hover:text-ink"
                           >
-                            <CategoryIcon
-                              icon={cat.icon}
-                              color={catPalette.iconColor}
-                              className="h-3.5 w-3.5"
-                            />
-                          </span>
-                          <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">
-                            {cat.name}
-                          </span>
-                          {isSelected && (
-                            <Check
-                              className="h-3.5 w-3.5 shrink-0 text-accent-limao-text"
-                              strokeWidth={2.5}
-                            />
-                          )}
-                        </button>
-                      );
-                    })}
+                            <Split className="h-3 w-3" strokeWidth={2.2} />
+                            <span>Dividir em categorias</span>
+                          </button>
+                        )}
+                        {onOpenCategories && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCategorizingEntry(null);
+                              onOpenCategories();
+                            }}
+                            className="text-[12px] font-semibold text-accent-limao-text hover:opacity-80"
+                          >
+                            + Gerenciar
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      {ownerCategoriesForSheet.map((cat) => {
+                        const catPalette = CATEGORY_FLAVORS[cat.flavor][theme];
+                        const isSelected = selectedCategoryId === cat.id;
+                        return (
+                          <button
+                            key={cat.id}
+                            type="button"
+                            aria-pressed={isSelected}
+                            onClick={() => {
+                              setSelectedCategoryId(cat.id);
+                              setCategorizeError(null);
+                            }}
+                            className={`flex items-center gap-2.5 rounded-[14px] border px-3 py-2.5 text-left transition-all ${
+                              isSelected
+                                ? "border-accent-limao bg-accent-limao-soft/50"
+                                : "border-border bg-ground hover:border-border-strong"
+                            }`}
+                          >
+                            <span
+                              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[9px]"
+                              style={{ backgroundColor: catPalette.softBg }}
+                            >
+                              <CategoryIcon
+                                icon={cat.icon}
+                                color={catPalette.iconColor}
+                                className="h-3.5 w-3.5"
+                              />
+                            </span>
+                            <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">
+                              {cat.name}
+                            </span>
+                            {isSelected && (
+                              <Check
+                                className="h-3.5 w-3.5 shrink-0 text-accent-limao-text"
+                                strokeWidth={2.5}
+                              />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {categorizingEntry.recurrenceId === null && (
                   <EntryCompetenciaField
@@ -1494,8 +1737,10 @@ export function PanelScreen({
                   />
                 )}
 
-                {!isDemo && categorizingEntry.externalSource != null && (
-                  <label className="dindin-card-frost flex cursor-pointer items-center gap-2.5 rounded-[14px] px-3.5 py-2.5 text-[13px] font-medium text-ink">
+                {!isDemo &&
+                  !isSplitMode &&
+                  categorizingEntry.externalSource != null && (
+                    <label className="dindin-card-frost flex cursor-pointer items-center gap-2.5 rounded-[14px] px-3.5 py-2.5 text-[13px] font-medium text-ink">
                       <input
                         type="checkbox"
                         checked={rememberRule}

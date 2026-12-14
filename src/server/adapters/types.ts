@@ -8,6 +8,7 @@ import type {
   CreateEntryInput,
   CreateRecurrenceInput,
   Entry,
+  EntrySplit,
   Household,
   PluggyAccount,
   PluggyAccountType,
@@ -234,6 +235,12 @@ export interface StorageAdapter {
     now?: Date,
   ): Promise<number>;
   deleteEntry(userId: string, entryId: string): Promise<boolean>;
+  replaceEntrySplits(
+    userId: string,
+    entryId: string,
+    splits: readonly EntrySplit[],
+    now?: Date,
+  ): Promise<EntrySplit[]>;
   listRecurrences(userId: string): Promise<Recurrence[]>;
   getRecurrenceById(
     userId: string,

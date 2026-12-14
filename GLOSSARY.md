@@ -12,6 +12,10 @@ _Avoid_: Período contábil, exercício, ciclo
 Um registro individual de entrada ou gasto pertencente a uma **Competência**, contendo valor em centavos, data, descrição opcional, **Categoria** (obrigatória quando gasto), vínculo opcional a um **Cartão** e origem opcional em uma **Recorrência**.
 _Avoid_: Transação, movimentação, registro financeiro
 
+**Divisão de lançamento**:
+A quebra de um único **Lançamento** de gasto (da conta, de uma **Fatura** ou da ocorrência mensal de uma **Recorrência**) em duas ou mais **Categorias** com valores que somam exatamente o total original, preservando o lançamento e seu vínculo com a **Conexão Open Finance (Meu Pluggy)** sem dupla contagem.
+_Avoid_: Lançamento duplicado, desdobramento bancário, sublançamento independente
+
 **Recorrência**:
 Uma regra mensal fixa que gera automaticamente um **Lançamento** de entrada (ex.: salário) ou de gasto (ex.: aluguel, assinatura dentro de uma **Fatura**) a cada **Competência** a partir do mês inicial, preservando meses passados quando editada ou encerrada.
 _Avoid_: Repetição, agendamento, assinatura fixa

@@ -1996,4 +1996,121 @@ describe("Seam 1 · Motor de Sincronização Pluggy, Regras, Webhook e Cron (#18
     ).toBeUndefined();
   });
 
+  it("preserva divisão de categorias (splits) em gasto do Meu Pluggy através de sincronizações futuras e não cria regra single-category", async () => {
+    const { storageAdapter, pluggyAdapter, app } = setupSyncTestHarness();
+
+    const meRes = await app.request("/api/me", {
+      headers: { Authorization: "Bearer token-ryan" },
+    });
+    const me = (await meRes.json()) as {
+      categories: Array<{ id: string; name: string; flavor: string }>;
+    };
+    const mercadoId = me.categories.find((c) => c.flavor === "maracuja")!.id;
+    const moradiaId = me.categories.find((c) => c.flavor === "goiaba")!.id;
+
+    pluggyAdapter.seedTransactions("acc-ryan-bank", [
+      {
+        id: "tx-split-1",
+        accountId: "acc-ryan-bank",
+        date: "2026-12-10T10:00:00.000Z",
+        description: "ATACADAO COMPRA MIX",
+        amount: 250.0,
+        type: "DEBIT",
+      },
+    ]);
+
+    await createRyanConnection(app);
+
+    await app.request("/api/pluggy/sync", {
+      method: "POST",
+      headers: { Authorization: "Bearer token-ryan" },
+    });
+
+    const initialMonth = (await (
+      await app.request("/api/months/2026-12", {
+        headers: { Authorization: "Bearer token-ryan" },
+      })
+    ).json()) as MonthSummaryResponse;
+    const txEntry = initialMonth.entries.find(
+      (e) => e.externalId === "tx-split-1",
+    )!;
+    expect(txEntry).toBeDefined();
+
+    // Usuário divide o gasto do Pluggy em Mercado (180) + Moradia (70)
+    // Mesmo passando applyCategoryRule: true, não deve criar regra single-category!
+    const patchRes = await app.request(`/api/entries/${txEntry.id}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: "Bearer token-ryan",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        splits: [
+          { categoryId: mercadoId, amountCents: 18000 },
+          { categoryId: moradiaId, amountCents: 7000 },
+        ],
+        applyCategoryRule: true,
+      }),
+    });
+    expect(patchRes.status).toBe(200);
+    const patched = ((await patchRes.json()) as { entry: Entry }).entry;
+    expect(patched.manualOverride).toBe(true);
+    expect(patched.reviewedAt).toBeTruthy();
+    expect(patched.splits).toHaveLength(2);
+
+    // Confirma que nenhuma regra single-category foi gravada para o split
+    const rulesRes = await app.request("/api/pluggy/rules", {
+      headers: { Authorization: "Bearer token-ryan" },
+    });
+    const rulesData = (await rulesRes.json()) as PluggyRulesListResponse;
+    expect(
+      rulesData.rules.find((r) => r.matchPattern === "ATACADAO COMPRA MIX"),
+    ).toBeUndefined();
+
+    // Nova sincronização do Pluggy não sobrescreve nem desfaz os splits
+    pluggyAdapter.seedTransactions("acc-ryan-bank", [
+      {
+        id: "tx-split-1",
+        accountId: "acc-ryan-bank",
+        date: "2026-12-10T10:00:00.000Z",
+        description: "ATACADAO COMPRA MIX ATUALIZADO",
+        amount: 250.0,
+        type: "DEBIT",
+      },
+    ]);
+    const secondSync = await app.request("/api/pluggy/sync", {
+      method: "POST",
+      headers: { Authorization: "Bearer token-ryan" },
+    });
+    expect(secondSync.status).toBe(200);
+
+    const monthAfter = (await (
+      await app.request("/api/months/2026-12", {
+        headers: { Authorization: "Bearer token-ryan" },
+      })
+    ).json()) as MonthSummaryResponse;
+    const preserved = monthAfter.entries.find(
+      (e) => e.externalId === "tx-split-1",
+    )!;
+    expect(preserved.manualOverride).toBe(true);
+    expect(preserved.splits).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ categoryId: mercadoId, amountCents: 18000 }),
+        expect.objectContaining({ categoryId: moradiaId, amountCents: 7000 }),
+      ]),
+    );
+    expect(
+      monthAfter.categoryBreakdown.find((b) => b.category.id === mercadoId)
+        ?.amountCents,
+    ).toBe(18000);
+    expect(
+      monthAfter.categoryBreakdown.find((b) => b.category.id === moradiaId)
+        ?.amountCents,
+    ).toBe(7000);
+
+    // Confirma persistência no storageAdapter
+    const stored = await storageAdapter.getEntryById("user-ryan", txEntry.id);
+    expect(stored?.splits).toHaveLength(2);
+  });
+
 });

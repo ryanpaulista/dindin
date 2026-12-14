@@ -859,4 +859,451 @@ describe("Seam 1 · Renda Mensal, Fechamento e Gestão de Lançamentos (UC-03, U
     expect(moveFixedErr.error.code).toBe("VALIDATION_ERROR");
     expect(moveFixedErr.error.message).toMatch(/fixos/i);
   });
+
+  it("divide gasto entre 2 e 3 categorias, valida regras, desfaz divisão, suporta recorrência e reatribui/colapsa ao excluir categoria", async () => {
+    const { authAdapter, storageAdapter } = setupAuthAndStorage();
+    const app = createApp({
+      authAdapter,
+      storageAdapter,
+      now: () => new Date("2026-12-15T12:00:00.000Z"),
+    });
+
+    const meRes = await app.request("/api/me", {
+      headers: { Authorization: "Bearer token-ana" },
+    });
+    const me = (await meRes.json()) as {
+      categories: Array<{ id: string; name: string; flavor: string }>;
+    };
+    const moradiaCat = me.categories.find((c) => c.flavor === "goiaba")!;
+    const mercadoCat = me.categories.find((c) => c.flavor === "maracuja")!;
+    const transporteCat = me.categories.find((c) => c.flavor === "ceu")!;
+    const lazerCat = me.categories.find((c) => c.flavor === "acai")!;
+
+    // Cria gasto da conta R$ 300,00, ganho R$ 5.000,00 e gasto recorrente R$ 200,00
+    const expRes = await app.request("/api/entries", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer token-ana",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        kind: "expense",
+        amountCents: 30000,
+        occurredOn: "2026-12-10",
+        categoryId: mercadoCat.id,
+        description: "Supermercado + Casa",
+      }),
+    });
+    expect(expRes.status).toBe(201);
+    const { entry: expense } = (await expRes.json()) as {
+      entry: { id: string };
+    };
+
+    const incRes = await app.request("/api/entries", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer token-ana",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        kind: "income",
+        amountCents: 500000,
+        occurredOn: "2026-12-05",
+        description: "Salário",
+      }),
+    });
+    const { entry: income } = (await incRes.json()) as {
+      entry: { id: string };
+    };
+
+    const fixedRes = await app.request("/api/entries", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer token-ana",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        kind: "expense",
+        amountCents: 20000,
+        occurredOn: "2026-12-06",
+        categoryId: moradiaCat.id,
+        description: "Condomínio",
+        isFixed: true,
+      }),
+    });
+    const { entry: fixedEntry } = (await fixedRes.json()) as {
+      entry: { id: string };
+    };
+
+    // 1. Rejeita soma divergente (400)
+    const badSumRes = await app.request(`/api/entries/${expense.id}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: "Bearer token-ana",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        splits: [
+          { categoryId: mercadoCat.id, amountCents: 20000 },
+          { categoryId: moradiaCat.id, amountCents: 5000 },
+        ],
+      }),
+    });
+    expect(badSumRes.status).toBe(400);
+    expect((await readJson<ErrorBody>(badSumRes)).error.code).toBe(
+      "VALIDATION_ERROR",
+    );
+
+    // 2. Rejeita categoria duplicada (400)
+    const dupCatRes = await app.request(`/api/entries/${expense.id}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: "Bearer token-ana",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        splits: [
+          { categoryId: mercadoCat.id, amountCents: 15000 },
+          { categoryId: mercadoCat.id, amountCents: 15000 },
+        ],
+      }),
+    });
+    expect(dupCatRes.status).toBe(400);
+    expect((await readJson<ErrorBody>(dupCatRes)).error.code).toBe(
+      "VALIDATION_ERROR",
+    );
+
+    // 3. Rejeita split em ganho (400)
+    const incomeSplitRes = await app.request(`/api/entries/${income.id}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: "Bearer token-ana",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        splits: [
+          { categoryId: mercadoCat.id, amountCents: 250000 },
+          { categoryId: moradiaCat.id, amountCents: 250000 },
+        ],
+      }),
+    });
+    expect(incomeSplitRes.status).toBe(400);
+    expect((await readJson<ErrorBody>(incomeSplitRes)).error.code).toBe(
+      "VALIDATION_ERROR",
+    );
+
+    // 4. Divide gasto em 2 categorias (R$ 120 Mercado + R$ 180 Moradia -> categoryId vira Moradia, maior parte)
+    const split2Res = await app.request(`/api/entries/${expense.id}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: "Bearer token-ana",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        splits: [
+          { categoryId: mercadoCat.id, amountCents: 12000 },
+          { categoryId: moradiaCat.id, amountCents: 18000 },
+        ],
+      }),
+    });
+    expect(split2Res.status).toBe(200);
+    const split2Body = (await split2Res.json()) as {
+      entry: {
+        categoryId: string;
+        splits?: Array<{ categoryId: string; amountCents: number }>;
+      };
+    };
+    expect(split2Body.entry.categoryId).toBe(moradiaCat.id);
+    expect(split2Body.entry.splits).toHaveLength(2);
+
+    // 5. Rejeita alterar valor total sem ajustar splits (400)
+    const badAmountChangeRes = await app.request(`/api/entries/${expense.id}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: "Bearer token-ana",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ amountCents: 35000 }),
+    });
+    expect(badAmountChangeRes.status).toBe(400);
+    const badAmountErr = await readJson<ErrorBody>(badAmountChangeRes);
+    expect(badAmountErr.error.code).toBe("VALIDATION_ERROR");
+    expect(badAmountErr.error.message).toMatch(/divisão/i);
+
+    // 6. Divide o mesmo gasto em 3 categorias (R$ 150 Mercado + R$ 100 Lazer + R$ 50 Transporte)
+    const split3Res = await app.request(`/api/entries/${expense.id}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: "Bearer token-ana",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        splits: [
+          { categoryId: mercadoCat.id, amountCents: 15000 },
+          { categoryId: lazerCat.id, amountCents: 10000 },
+          { categoryId: transporteCat.id, amountCents: 5000 },
+        ],
+      }),
+    });
+    expect(split3Res.status).toBe(200);
+    const split3Body = (await split3Res.json()) as {
+      entry: {
+        categoryId: string;
+        splits?: Array<{ categoryId: string; amountCents: number }>;
+      };
+    };
+    expect(split3Body.entry.categoryId).toBe(mercadoCat.id);
+    expect(split3Body.entry.splits).toHaveLength(3);
+
+    // 7. Divide gasto recorrente em single_month (cria override e preserva mês seguinte como simples)
+    const splitFixedRes = await app.request(`/api/entries/${fixedEntry.id}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: "Bearer token-ana",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        scope: "single_month",
+        splits: [
+          { categoryId: moradiaCat.id, amountCents: 14000 },
+          { categoryId: lazerCat.id, amountCents: 6000 },
+        ],
+      }),
+    });
+    expect(splitFixedRes.status).toBe(200);
+
+    const decRes = await app.request("/api/months/2026-12", {
+      headers: { Authorization: "Bearer token-ana" },
+    });
+    const decSummary = (await decRes.json()) as MonthSummaryResponse;
+    expect(decSummary.expenseCents).toBe(50000);
+    expect(decSummary.expenseCount).toBe(2);
+    expect(
+      decSummary.categoryBreakdown.find((b) => b.category.id === mercadoCat.id)
+        ?.amountCents,
+    ).toBe(15000);
+    expect(
+      decSummary.categoryBreakdown.find((b) => b.category.id === moradiaCat.id)
+        ?.amountCents,
+    ).toBe(14000);
+    expect(
+      decSummary.categoryBreakdown.find((b) => b.category.id === lazerCat.id)
+        ?.amountCents,
+    ).toBe(16000);
+    expect(
+      decSummary.categoryBreakdown.find(
+        (b) => b.category.id === transporteCat.id,
+      )?.amountCents,
+    ).toBe(5000);
+
+    const janRes = await app.request("/api/months/2027-01", {
+      headers: { Authorization: "Bearer token-ana" },
+    });
+    const janSummary = (await janRes.json()) as MonthSummaryResponse;
+    const janFixed = janSummary.entries.find(
+      (e) => e.description === "Condomínio",
+    );
+    expect(janFixed?.splits).toBeUndefined();
+    expect(janFixed?.categoryId).toBe(moradiaCat.id);
+
+    // 8. Excluir categoria usada em split (Lazer) exige reatribuição e, ao reatribuir para Moradia:
+    //    - no gasto fixo (Moradia 140 + Lazer 60), mescla em Moradia 200 e colapsa para lançamento simples!
+    //    - no gasto de 3 partes (Mercado 150 + Lazer 100 + Transporte 50), vira (Mercado 150 + Moradia 100 + Transporte 50).
+    const deleteWithoutReassign = await app.request(
+      `/api/categories/${lazerCat.id}`,
+      {
+        method: "DELETE",
+        headers: { Authorization: "Bearer token-ana" },
+      },
+    );
+    expect(deleteWithoutReassign.status).toBe(400);
+    expect((await readJson<ErrorBody>(deleteWithoutReassign)).error.code).toBe(
+      "REASSIGNMENT_REQUIRED",
+    );
+
+    const deleteWithReassign = await app.request(
+      `/api/categories/${lazerCat.id}`,
+      {
+        method: "DELETE",
+        headers: {
+          Authorization: "Bearer token-ana",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ reassignToCategoryId: moradiaCat.id }),
+      },
+    );
+    expect(deleteWithReassign.status).toBe(200);
+
+    const decAfterDelete = (await (
+      await app.request("/api/months/2026-12", {
+        headers: { Authorization: "Bearer token-ana" },
+      })
+    ).json()) as MonthSummaryResponse;
+    const fixedAfterDelete = decAfterDelete.entries.find(
+      (e) => e.id === fixedEntry.id,
+    );
+    expect(fixedAfterDelete?.categoryId).toBe(moradiaCat.id);
+    expect(fixedAfterDelete?.splits).toBeUndefined();
+
+    const expAfterDelete = decAfterDelete.entries.find(
+      (e) => e.id === expense.id,
+    );
+    expect(expAfterDelete?.splits).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          categoryId: mercadoCat.id,
+          amountCents: 15000,
+        }),
+        expect.objectContaining({
+          categoryId: moradiaCat.id,
+          amountCents: 10000,
+        }),
+        expect.objectContaining({
+          categoryId: transporteCat.id,
+          amountCents: 5000,
+        }),
+      ]),
+    );
+
+    // 9. Desfazer divisão (splits: null) volta a ser lançamento simples
+    const undoRes = await app.request(`/api/entries/${expense.id}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: "Bearer token-ana",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        splits: null,
+        categoryId: mercadoCat.id,
+      }),
+    });
+    expect(undoRes.status).toBe(200);
+    const undoBody = (await undoRes.json()) as {
+      entry: { categoryId: string; splits?: unknown };
+    };
+    expect(undoBody.entry.categoryId).toBe(mercadoCat.id);
+    expect(undoBody.entry.splits).toBeUndefined();
+  });
+
+  it("no Espaço do Casal resolve homônimos para o dono do gasto ao dividir e rejeita duplicata pós-resolução", async () => {
+    const { authAdapter, storageAdapter } = setupAuthAndStorage();
+    const app = createApp({
+      authAdapter,
+      storageAdapter,
+      now: () => new Date("2026-12-15T12:00:00.000Z"),
+    });
+
+    // Onboarding de Ana e Bruno + criação/entrada no household
+    const anaMe = (await (
+      await app.request("/api/me", {
+        headers: { Authorization: "Bearer token-ana" },
+      })
+    ).json()) as { categories: Array<{ id: string; flavor: string }> };
+    const brunoMe = (await (
+      await app.request("/api/me", {
+        headers: { Authorization: "Bearer token-bruno" },
+      })
+    ).json()) as { categories: Array<{ id: string; flavor: string }> };
+
+    const hhRes = await app.request("/api/household", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer token-ana",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ name: "Ana & Bruno" }),
+    });
+    expect(hhRes.status).toBe(201);
+    const { household } = (await hhRes.json()) as {
+      household: { inviteCode: string };
+    };
+    const joinRes = await app.request("/api/household/join", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer token-bruno",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ inviteCode: household.inviteCode }),
+    });
+    expect(joinRes.status).toBe(200);
+
+    const anaMercado = anaMe.categories.find((c) => c.flavor === "maracuja")!;
+    const anaLazer = anaMe.categories.find((c) => c.flavor === "acai")!;
+    const brunoMercado = brunoMe.categories.find(
+      (c) => c.flavor === "maracuja",
+    )!;
+    const brunoLazer = brunoMe.categories.find((c) => c.flavor === "acai")!;
+
+    const expRes = await app.request("/api/entries", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer token-ana",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        kind: "expense",
+        amountCents: 20000,
+        occurredOn: "2026-12-11",
+        categoryId: anaMercado.id,
+        description: "Compra do casal",
+      }),
+    });
+    const { entry: expense } = (await expRes.json()) as {
+      entry: { id: string };
+    };
+
+    // Bruno envia split usando categoria de Ana (Mercado) + homônima de Bruno (Mercado) -> após resolver vira duplicata -> 400!
+    const dupHomonymRes = await app.request(`/api/entries/${expense.id}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: "Bearer token-bruno",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        splits: [
+          { categoryId: anaMercado.id, amountCents: 10000 },
+          { categoryId: brunoMercado.id, amountCents: 10000 },
+        ],
+      }),
+    });
+    expect(dupHomonymRes.status).toBe(400);
+    expect((await readJson<ErrorBody>(dupHomonymRes)).error.code).toBe(
+      "VALIDATION_ERROR",
+    );
+
+    // Bruno envia split usando suas categorias (Mercado + Lazer) no gasto da Ana -> resolve para categorias da Ana!
+    const splitByPartnerRes = await app.request(`/api/entries/${expense.id}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: "Bearer token-bruno",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        splits: [
+          { categoryId: brunoMercado.id, amountCents: 12000 },
+          { categoryId: brunoLazer.id, amountCents: 8000 },
+        ],
+      }),
+    });
+    expect(splitByPartnerRes.status).toBe(200);
+    const splitByPartner = (await splitByPartnerRes.json()) as {
+      entry: {
+        categoryId: string;
+        splits?: Array<{ categoryId: string; amountCents: number }>;
+      };
+    };
+    expect(splitByPartner.entry.categoryId).toBe(anaMercado.id);
+    expect(splitByPartner.entry.splits).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          categoryId: anaMercado.id,
+          amountCents: 12000,
+        }),
+        expect.objectContaining({
+          categoryId: anaLazer.id,
+          amountCents: 8000,
+        }),
+      ]),
+    );
+  });
 });

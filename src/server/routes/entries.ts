@@ -10,6 +10,7 @@ import {
   type CreateEntryResponse,
   type DeleteEntryResponse,
   type Entry,
+  type EntrySplit,
   type RecurrenceScope,
   type UpdateEntryResponse,
   type UpdateEntryStoragePatch,
@@ -241,11 +242,98 @@ export function createEntriesRoutes(): Hono<AppBindings> {
     }
 
     let resolvedCategoryName: string | undefined;
+    let resolvedSplits: EntrySplit[] | undefined;
+    const nextAmountCents = input.amountCents ?? existing.amountCents;
 
     if (existing.kind === "expense") {
+      if (
+        input.amountCents !== undefined &&
+        input.amountCents !== existing.amountCents &&
+        input.splits === undefined &&
+        (existing.splits?.length ?? 0) >= 2
+      ) {
+        return c.json(
+          errorResponse(
+            "VALIDATION_ERROR",
+            "Ajuste a divisão das categorias ao alterar o valor total.",
+          ),
+          400,
+        );
+      }
+
       const allowedCategories =
         await storage.listCategoriesForUsers(allowedUserIds);
-      if (input.categoryId !== undefined) {
+
+      if (Array.isArray(input.splits)) {
+        const workingCategories: Category[] = [...allowedCategories];
+        const seenOwnerCategoryIds = new Set<string>();
+        const builtSplits: EntrySplit[] = [];
+        let splitsSum = 0;
+        let primarySplit: { category: Category; amountCents: number } | null =
+          null;
+
+        for (const part of input.splits) {
+          const selected = workingCategories.find(
+            (cat) => cat.id === part.categoryId,
+          );
+          if (!selected) {
+            return c.json(
+              errorResponse("INVALID_CATEGORY", "Categoria não encontrada."),
+              400,
+            );
+          }
+          const ownerCategory = await resolveOwnerCategory({
+            storage,
+            ownerUserId: existing.userId,
+            selectedCategory: selected,
+            allowedCategories: workingCategories,
+            now,
+          });
+          if (!workingCategories.some((cat) => cat.id === ownerCategory.id)) {
+            workingCategories.push(ownerCategory);
+          }
+          if (seenOwnerCategoryIds.has(ownerCategory.id)) {
+            return c.json(
+              errorResponse(
+                "VALIDATION_ERROR",
+                "Não repita a mesma categoria na divisão.",
+              ),
+              400,
+            );
+          }
+          seenOwnerCategoryIds.add(ownerCategory.id);
+          builtSplits.push({
+            categoryId: ownerCategory.id,
+            amountCents: part.amountCents,
+          });
+          splitsSum += part.amountCents;
+          if (
+            primarySplit === null ||
+            part.amountCents > primarySplit.amountCents
+          ) {
+            primarySplit = {
+              category: ownerCategory,
+              amountCents: part.amountCents,
+            };
+          }
+        }
+
+        if (splitsSum !== nextAmountCents) {
+          return c.json(
+            errorResponse(
+              "VALIDATION_ERROR",
+              "A soma das categorias deve ser igual ao valor total do lançamento.",
+            ),
+            400,
+          );
+        }
+
+        resolvedSplits = builtSplits;
+        if (primarySplit) {
+          patch.categoryId = primarySplit.category.id;
+          resolvedCategoryName = primarySplit.category.name;
+        }
+      } else if (input.categoryId !== undefined) {
         if (input.categoryId === null) {
           return c.json(
             errorResponse(
@@ -295,6 +383,15 @@ export function createEntriesRoutes(): Hono<AppBindings> {
         }
       }
     } else {
+      if (input.splits !== undefined && input.splits !== null) {
+        return c.json(
+          errorResponse(
+            "VALIDATION_ERROR",
+            "Ganho não pode ser dividido entre categorias.",
+          ),
+          400,
+        );
+      }
       if (input.categoryId !== undefined && input.categoryId !== null) {
         return c.json(
           errorResponse("VALIDATION_ERROR", "Ganho não deve informar categoria."),
@@ -340,8 +437,9 @@ export function createEntriesRoutes(): Hono<AppBindings> {
     if (existing.externalSource != null) {
       // Qualquer edição conta como revisão (#28). "Manter em Outros" sozinho
       // só revisa: não é edição manual, então a sincronização segue valendo.
-      const onlyMarksReviewed =
-        input.markReviewed === true && Object.keys(patch).length === 0;
+      const hasAnyEdit =
+        Object.keys(patch).length > 0 || input.splits !== undefined;
+      const onlyMarksReviewed = input.markReviewed === true && !hasAnyEdit;
       if (!onlyMarksReviewed) {
         patch.manualOverride = true;
       }
@@ -514,10 +612,26 @@ export function createEntriesRoutes(): Hono<AppBindings> {
       );
     }
 
+    if (resolvedSplits !== undefined) {
+      const savedSplits = await storage.replaceEntrySplits(
+        ownerUserId,
+        updated.id,
+        resolvedSplits,
+        now,
+      );
+      updated = { ...updated, splits: savedSplits };
+    } else if (input.splits === null) {
+      await storage.replaceEntrySplits(ownerUserId, updated.id, [], now);
+      const { splits: _removed, ...rest } = updated;
+      updated = rest;
+    }
+
+    const isMultiCategorySplit = Array.isArray(input.splits);
     const resolvedCategoryIdForRule =
       patch.categoryId !== undefined ? patch.categoryId : updated.categoryId;
     const shouldApplyCategoryRule =
       input.applyCategoryRule === true &&
+      !isMultiCategorySplit &&
       updated.kind === "expense" &&
       Boolean(resolvedCategoryIdForRule);
     const shouldApplyDescriptionRule =
