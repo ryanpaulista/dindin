@@ -42,6 +42,7 @@ import {
 import { CategoryIcon } from "../components/CategoryIcon.tsx";
 import { CurrencyDisplay } from "../components/CurrencyDisplay.tsx";
 import { DindinBot } from "../components/DindinBot.tsx";
+import { EntryCompetenciaField } from "../components/EntryCompetenciaField.tsx";
 import {
   EntryOriginBanner,
   formatEntryOriginTag,
@@ -49,6 +50,13 @@ import {
 import { FloatingDock, type DockTab } from "../components/FloatingDock.tsx";
 import { InvoiceCategoryBreakdown } from "../components/InvoiceCategoryBreakdown.tsx";
 import { OwnerScopeSelector } from "../components/OwnerScopeSelector.tsx";
+import {
+  MASKED_CURRENCY,
+  PrivacyToggleButton,
+  formatDisplayCurrency,
+  formatDisplayPercent,
+  usePrivacyMode,
+} from "../components/PrivacyContext.tsx";
 import { ReservesSection } from "../components/ReservesSection.tsx";
 
 export interface IncomeScreenProps {
@@ -223,6 +231,7 @@ export function IncomeScreen({
   onUpdateReserve,
   onDeleteReserve,
 }: IncomeScreenProps) {
+  const { hideValues } = usePrivacyMode();
   const [showAllEntries, setShowAllEntries] = useState(false);
   const [showIgnoredEntries, setShowIgnoredEntries] = useState(false);
   const [expandedCardIds, setExpandedCardIds] = useState<
@@ -241,6 +250,8 @@ export function IncomeScreen({
   const [formAmount, setFormAmount] = useState("");
   const [formDescription, setFormDescription] = useState("");
   const [formOccurredOn, setFormOccurredOn] = useState("");
+  const [formCompetencia, setFormCompetencia] =
+    useState<Competencia>(competencia);
   const [formCategoryId, setFormCategoryId] = useState("");
   const [formCardId, setFormCardId] = useState("");
   const [formIsFixed, setFormIsFixed] = useState(false);
@@ -323,6 +334,7 @@ export function IncomeScreen({
     setFormAmount("");
     setFormDescription("");
     setFormOccurredOn(getDefaultDateForCompetencia(competencia, referenceDate));
+    setFormCompetencia(competencia);
     setFormCategoryId("");
     setFormCardId("");
     setFormIsFixed(false);
@@ -337,6 +349,7 @@ export function IncomeScreen({
     setFormAmount(formatCentsForInput(entry.amountCents));
     setFormDescription(entry.description);
     setFormOccurredOn(entry.occurredOn);
+    setFormCompetencia(entry.competencia);
     setFormCategoryId(entry.categoryId ?? "");
     setFormCardId(entry.cardId ?? "");
     setFormIsIgnored(Boolean(entry.isIgnored));
@@ -435,10 +448,19 @@ export function IncomeScreen({
           entry.kind === "expense" &&
           formCategoryId.length > 0 &&
           formCategoryId !== (entry.categoryId ?? "");
+        const occurredOnChanged = formOccurredOn !== entry.occurredOn;
+        const canEditCompetencia =
+          entry.kind === "income" && entry.recurrenceId === null;
+        const shouldSendCompetencia =
+          canEditCompetencia &&
+          (formCompetencia !== entry.competencia ||
+            (occurredOnChanged &&
+              formCompetencia !== formOccurredOn.slice(0, 7)));
 
         const patch: UpdateEntryRequest = {
           amountCents,
-          occurredOn: formOccurredOn,
+          ...(occurredOnChanged ? { occurredOn: formOccurredOn } : {}),
+          ...(shouldSendCompetencia ? { competencia: formCompetencia } : {}),
           ...(shouldRestore
             ? { restoreOriginalDescription: true }
             : { description: trimmedDesc }),
@@ -567,31 +589,35 @@ export function IncomeScreen({
           </span>
         </button>
 
-        <div className="dindin-card-frost inline-flex h-9 items-center gap-0.5 rounded-full px-1">
-          <button
-            type="button"
-            onClick={onPreviousCompetencia}
-            aria-label="Mês anterior"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-ink-muted transition-colors hover:text-ink active:scale-95"
-          >
-            <ChevronLeft className="h-4 w-4" strokeWidth={2.2} />
-          </button>
+        <div className="flex items-center gap-1.5">
+          <PrivacyToggleButton />
 
-          <span
-            data-testid="competencia-label"
-            className="min-w-[78px] px-1 text-center text-[12px] font-semibold text-ink"
-          >
-            {competenciaLabel}
-          </span>
+          <div className="dindin-card-frost inline-flex h-9 items-center gap-0.5 rounded-full px-1">
+            <button
+              type="button"
+              onClick={onPreviousCompetencia}
+              aria-label="Mês anterior"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-full text-ink-muted transition-colors hover:text-ink active:scale-95"
+            >
+              <ChevronLeft className="h-4 w-4" strokeWidth={2.2} />
+            </button>
 
-          <button
-            type="button"
-            onClick={onNextCompetencia}
-            aria-label="Próximo mês"
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-ink-muted transition-colors hover:text-ink active:scale-95"
-          >
-            <ChevronRight className="h-4 w-4" strokeWidth={2.2} />
-          </button>
+            <span
+              data-testid="competencia-label"
+              className="min-w-[78px] px-1 text-center text-[12px] font-semibold text-ink"
+            >
+              {competenciaLabel}
+            </span>
+
+            <button
+              type="button"
+              onClick={onNextCompetencia}
+              aria-label="Próximo mês"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-full text-ink-muted transition-colors hover:text-ink active:scale-95"
+            >
+              <ChevronRight className="h-4 w-4" strokeWidth={2.2} />
+            </button>
+          </div>
         </div>
       </header>
 
@@ -721,7 +747,7 @@ export function IncomeScreen({
                             </p>
                           </div>
                           <span className="ml-3 shrink-0 text-[13px] font-semibold text-[#2CE08B] tabular-nums">
-                            {formatCurrencyBRL(entry.amountCents)}
+                            {formatDisplayCurrency(entry.amountCents, hideValues)}
                           </span>
                         </button>
                       </li>
@@ -755,7 +781,10 @@ export function IncomeScreen({
                         </span>
                       </span>
                       <span className="tabular-nums">
-                        {formatCurrencyBRL(summary.previousMonthIncomeCents)}
+                        {formatDisplayCurrency(
+                          summary.previousMonthIncomeCents,
+                          hideValues,
+                        )}
                       </span>
                     </button>
                   ) : null}
@@ -799,7 +828,10 @@ export function IncomeScreen({
                     data-testid="closing-daily-average"
                     className="mt-1 font-display text-[14px] font-bold text-ink tabular-nums"
                   >
-                    {formatCurrencyBRL(summary.closing.dailyAverageCents)}
+                    {formatDisplayCurrency(
+                      summary.closing.dailyAverageCents,
+                      hideValues,
+                    )}
                   </p>
                 </div>
 
@@ -811,7 +843,10 @@ export function IncomeScreen({
                     data-testid="closing-committed-percent"
                     className="mt-1 font-display text-[14px] font-bold text-ink tabular-nums"
                   >
-                    {summary.closing.committedPercent}%
+                    {formatDisplayPercent(
+                      summary.closing.committedPercent,
+                      hideValues,
+                    )}
                   </p>
                 </div>
 
@@ -827,7 +862,10 @@ export function IncomeScreen({
                         : "text-accent-limao-text"
                     }`}
                   >
-                    {formatCurrencyBRL(summary.closing.projectedSobraCents)}
+                    {formatDisplayCurrency(
+                      summary.closing.projectedSobraCents,
+                      hideValues,
+                    )}
                   </p>
                 </div>
               </div>
@@ -899,7 +937,10 @@ export function IncomeScreen({
 
                           <div className="flex shrink-0 items-center gap-2">
                             <span className="text-[14px] font-semibold text-ink tabular-nums">
-                              {formatCurrencyBRL(invoice.totalCents)}
+                              {formatDisplayCurrency(
+                                invoice.totalCents,
+                                hideValues,
+                              )}
                             </span>
                             {isExpanded ? (
                               <ChevronUp
@@ -1006,7 +1047,10 @@ export function IncomeScreen({
                                             </p>
                                           </div>
                                           <span className="shrink-0 text-[13px] font-semibold text-ink tabular-nums">
-                                            {formatCurrencyBRL(entry.amountCents)}
+                                            {formatDisplayCurrency(
+                                              entry.amountCents,
+                                              hideValues,
+                                            )}
                                           </span>
                                         </button>
                                       </li>
@@ -1074,7 +1118,7 @@ export function IncomeScreen({
                           </button>
                         ) : (
                           <span className="text-[13px] font-semibold text-ink-muted tabular-nums">
-                            {formatCurrencyBRL(0)}
+                            {formatDisplayCurrency(0, hideValues)}
                           </span>
                         )}
                       </div>
@@ -1225,8 +1269,9 @@ export function IncomeScreen({
                                 : "text-ink"
                             }`}
                           >
-                            {entry.kind === "income" ? "+ " : ""}
-                            {formatCurrencyBRL(entry.amountCents)}
+                            {hideValues
+                              ? MASKED_CURRENCY
+                              : `${entry.kind === "income" ? "+ " : ""}${formatCurrencyBRL(entry.amountCents)}`}
                           </span>
                         </button>
                       </li>
@@ -1314,7 +1359,10 @@ export function IncomeScreen({
                                 </span>{" "}
                                 · {formatShortBrDate(entry.occurredOn)} ·{" "}
                                 <span className="tabular-nums">
-                                  {formatCurrencyBRL(entry.amountCents)}
+                                  {formatDisplayCurrency(
+                                    entry.amountCents,
+                                    hideValues,
+                                  )}
                                 </span>
                               </p>
                             </button>
@@ -1663,13 +1711,38 @@ export function IncomeScreen({
                     type="date"
                     value={formOccurredOn}
                     onChange={(event) => {
+                      const nextDate = event.target.value;
                       setFormError(null);
-                      setFormOccurredOn(event.target.value);
+                      if (
+                        modal.kind === "edit-entry" &&
+                        modal.entry.kind === "income" &&
+                        modal.entry.recurrenceId === null &&
+                        formCompetencia === formOccurredOn.slice(0, 7) &&
+                        /^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(nextDate)
+                      ) {
+                        setFormCompetencia(nextDate.slice(0, 7) as Competencia);
+                      }
+                      setFormOccurredOn(nextDate);
                     }}
                     className="w-full bg-transparent text-[14px] font-medium text-ink outline-none"
                   />
                 </div>
               </div>
+
+              {modal.kind === "edit-entry" &&
+                modal.entry.kind === "income" &&
+                modal.entry.recurrenceId === null && (
+                  <EntryCompetenciaField
+                    value={formCompetencia}
+                    originalCompetencia={modal.entry.competencia}
+                    occurredOn={formOccurredOn || modal.entry.occurredOn}
+                    referenceDate={referenceDate}
+                    onChange={(next) => {
+                      setFormError(null);
+                      setFormCompetencia(next);
+                    }}
+                  />
+                )}
 
               {modal.kind === "create-income" && (
                 <button

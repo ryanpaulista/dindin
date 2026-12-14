@@ -25,7 +25,7 @@ A visão agrupada e destrinchada de todos os **Lançamentos** de gasto vinculado
 _Avoid_: Conta do cartão, boleto do cartão, gasto consolidado
 
 **Pagamento de fatura**:
-O **Lançamento** de gasto na conta bancária que quita uma **Fatura** (reconhecido pela descrição do extrato). Conta no total de gastos e na **Sobra** do mês, mas fica fora das **Categorias** (não cai em "Outros") e é exibido somado como "Total pago em faturas" na seção de **Faturas** do Painel.
+O **Lançamento** de gasto na conta bancária que quita uma **Fatura** (reconhecido pela descrição do extrato). Conta no total de gastos e na **Sobra** do mês, mas fica fora das **Categorias** (não cai em "Outros") e é exibido somado como "Total pago" no cabeçalho da seção de **Faturas** do Painel.
 _Avoid_: Gasto de fatura, categoria Faturas
 
 **Sobra**:

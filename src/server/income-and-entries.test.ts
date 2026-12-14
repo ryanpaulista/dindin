@@ -706,4 +706,157 @@ describe("Seam 1 · Renda Mensal, Fechamento e Gestão de Lançamentos (UC-03, U
       description: "Contrato fixo",
     });
   });
+
+  it("transfere gasto e ganho de Competência via PATCH /api/entries/:id preservando occurredOn, recalculando ambos os meses e rejeitando recorrências", async () => {
+    const { authAdapter, storageAdapter } = setupAuthAndStorage();
+    const app = createApp({
+      authAdapter,
+      storageAdapter,
+      now: () => new Date("2026-12-29T12:00:00.000Z"),
+    });
+
+    const meRes = await app.request("/api/me", {
+      headers: { Authorization: "Bearer token-ana" },
+    });
+    const me = (await meRes.json()) as {
+      categories: Array<{ id: string; flavor: string }>;
+    };
+    const mercadoCat = me.categories.find((c) => c.flavor === "maracuja")!;
+
+    // Cria gasto avulso em 28/12, ganho avulso em 30/12 e gasto fixo em 05/12
+    const expRes = await app.request("/api/entries", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer token-ana",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        kind: "expense",
+        amountCents: 32000,
+        occurredOn: "2026-12-28",
+        categoryId: mercadoCat.id,
+        description: "Compras de janeiro",
+      }),
+    });
+    const { entry: expense } = (await expRes.json()) as { entry: { id: string } };
+
+    const incRes = await app.request("/api/entries", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer token-ana",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        kind: "income",
+        amountCents: 450000,
+        occurredOn: "2026-12-30",
+        description: "Salário adiantado",
+      }),
+    });
+    const { entry: income } = (await incRes.json()) as { entry: { id: string } };
+
+    const fixedRes = await app.request("/api/entries", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer token-ana",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        kind: "expense",
+        amountCents: 150000,
+        occurredOn: "2026-12-05",
+        categoryId: mercadoCat.id,
+        description: "Aluguel fixo",
+        isFixed: true,
+      }),
+    });
+    const { entry: fixedEntry } = (await fixedRes.json()) as { entry: { id: string } };
+
+    // 1. Transferir gasto avulso para 2027-01 mantém occurredOn = 2026-12-28
+    const moveExpRes = await app.request(`/api/entries/${expense.id}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: "Bearer token-ana",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ competencia: "2027-01" }),
+    });
+    expect(moveExpRes.status).toBe(200);
+    const movedExp = (await moveExpRes.json()) as {
+      entry: { competencia: string; occurredOn: string };
+    };
+    expect(movedExp.entry.competencia).toBe("2027-01");
+    expect(movedExp.entry.occurredOn).toBe("2026-12-28");
+
+    // 2. Transferir ganho avulso para 2027-01 mantém occurredOn = 2026-12-30 (mesmo se occurredOn vier junto)
+    const moveIncRes = await app.request(`/api/entries/${income.id}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: "Bearer token-ana",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        occurredOn: "2026-12-30",
+        competencia: "2027-01",
+      }),
+    });
+    expect(moveIncRes.status).toBe(200);
+    const movedInc = (await moveIncRes.json()) as {
+      entry: { competencia: string; occurredOn: string };
+    };
+    expect(movedInc.entry.competencia).toBe("2027-01");
+    expect(movedInc.entry.occurredOn).toBe("2026-12-30");
+
+    // 3. Editar descrição posteriormente mantendo occurredOn inalterado preserva competência transferida
+    const editMovedRes = await app.request(`/api/entries/${income.id}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: "Bearer token-ana",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        occurredOn: "2026-12-30",
+        description: "Salário adiantado janeiro",
+      }),
+    });
+    expect(editMovedRes.status).toBe(200);
+    const editedMoved = (await editMovedRes.json()) as {
+      entry: { competencia: string; occurredOn: string; description: string };
+    };
+    expect(editedMoved.entry).toMatchObject({
+      competencia: "2027-01",
+      occurredOn: "2026-12-30",
+      description: "Salário adiantado janeiro",
+    });
+
+    // 4. Recalcula 2026-12 e 2027-01 corretamente
+    const decRes = await app.request("/api/months/2026-12", {
+      headers: { Authorization: "Bearer token-ana" },
+    });
+    const decSummary = (await decRes.json()) as MonthSummaryResponse;
+    expect(decSummary.incomeCents).toBe(0);
+    expect(decSummary.expenseCents).toBe(150000); // apenas o fixo
+
+    const janRes = await app.request("/api/months/2027-01", {
+      headers: { Authorization: "Bearer token-ana" },
+    });
+    const janSummary = (await janRes.json()) as MonthSummaryResponse;
+    expect(janSummary.incomeCents).toBe(450000);
+    // 32000 transferido + 150000 materializado da recorrência
+    expect(janSummary.expenseCents).toBe(182000);
+
+    // 5. Recorrência (fixo) não pode ser transferida de competência -> 400 VALIDATION_ERROR
+    const moveFixedRes = await app.request(`/api/entries/${fixedEntry.id}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: "Bearer token-ana",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ competencia: "2027-02" }),
+    });
+    expect(moveFixedRes.status).toBe(400);
+    const moveFixedErr = await readJson<ErrorBody>(moveFixedRes);
+    expect(moveFixedErr.error.code).toBe("VALIDATION_ERROR");
+    expect(moveFixedErr.error.message).toMatch(/fixos/i);
+  });
 });

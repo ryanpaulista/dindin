@@ -104,6 +104,7 @@ export function HomeScreen({
           segments={HOME_PREVIEW_SEGMENTS}
           incomeCents={HOME_PREVIEW_INCOME_CENTS}
           size="preview"
+          masked={false}
         />
 
         <div className="mt-2 flex items-center justify-between text-[11px] text-ink-muted">

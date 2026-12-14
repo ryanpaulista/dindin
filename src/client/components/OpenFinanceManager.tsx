@@ -17,7 +17,6 @@ import {
 import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import {
   createPluggyConnectionRequestSchema,
-  formatCurrencyBRL,
   type Category,
   type CreatePluggyConnectionRequest,
   type PluggyCategoryRule,
@@ -25,6 +24,10 @@ import {
   type PluggySyncResponse,
   type PublicPluggyConnection,
 } from "../../shared/index.ts";
+import {
+  formatDisplayCurrency,
+  usePrivacyMode,
+} from "./PrivacyContext.tsx";
 
 export interface PluggyConnectionFormModalProps {
   open: boolean;
@@ -450,6 +453,7 @@ export function OpenFinanceManager({
   onSync,
   onDeleteRule,
 }: OpenFinanceManagerProps) {
+  const { hideValues } = usePrivacyMode();
   const [formOpen, setFormOpen] = useState(false);
   const [pendingDelete, setPendingDelete] =
     useState<PendingDeleteConnection | null>(null);
@@ -732,7 +736,10 @@ export function OpenFinanceManager({
                                     </span>
                                   </div>
                                   <p className="mt-0.5 text-[11px] font-medium text-ink-muted tabular-nums">
-                                    {formatCurrencyBRL(acc.balanceCents)}
+                                    {formatDisplayCurrency(
+                                      acc.balanceCents,
+                                      hideValues,
+                                    )}
                                     {acc.numberMask ? ` · ${acc.numberMask}` : ""}
                                   </p>
                                 </div>

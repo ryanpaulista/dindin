@@ -1,4 +1,4 @@
-import { AlertCircle, Check, ChevronRight, Copy, Landmark, LogOut, Moon, Sun, Users, X } from "lucide-react";
+import { AlertCircle, Check, ChevronRight, Copy, Eye, EyeOff, Landmark, LogOut, Moon, Sun, Users, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import {
   MASCOT_FLAVORS,
@@ -8,6 +8,7 @@ import {
   type ThemeMode,
 } from "../../shared/index.ts";
 import { DindinBot } from "./DindinBot.tsx";
+import { usePrivacyMode } from "./PrivacyContext.tsx";
 
 export interface PreferencesSheetProps {
   open: boolean;
@@ -61,6 +62,7 @@ export function PreferencesSheet({
 }: PreferencesSheetProps) {
   const [inviteCodeInput, setInviteCodeInput] = useState("");
   const [copiedCode, setCopiedCode] = useState(false);
+  const { hideValues, toggleHideValues } = usePrivacyMode();
 
   if (!open) {
     return null;
@@ -219,6 +221,60 @@ export function PreferencesSheet({
               />
             </button>
           </div>
+        </section>
+
+        {/* Modo Privacidade (Ocultar valores) */}
+        <section className="mt-5">
+          <p className="text-[12px] font-semibold text-ink-muted">
+            Privacidade
+          </p>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={hideValues}
+            aria-label="Ocultar valores"
+            onClick={toggleHideValues}
+            className={`mt-2 flex w-full items-center justify-between rounded-[14px] px-3.5 py-3 text-left transition-colors ${
+              hideValues
+                ? "bg-accent-limao-soft text-accent-limao-text"
+                : "dindin-card-frost text-ink hover:opacity-85"
+            }`}
+          >
+            <span className="flex min-w-0 items-center gap-2.5 pr-2">
+              {hideValues ? (
+                <EyeOff
+                  className="h-4 w-4 shrink-0 text-accent-limao-text"
+                  strokeWidth={2.1}
+                />
+              ) : (
+                <Eye
+                  className="h-4 w-4 shrink-0 text-ink-muted"
+                  strokeWidth={2.1}
+                />
+              )}
+              <span className="min-w-0">
+                <span className="block text-[13px] font-semibold leading-tight text-ink">
+                  Ocultar valores
+                </span>
+                <span className="mt-0.5 block text-[11px] font-medium text-ink-muted">
+                  Esconde valores e percentuais nas telas
+                </span>
+              </span>
+            </span>
+
+            <span
+              aria-hidden="true"
+              className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full p-0.5 transition-colors ${
+                hideValues ? "bg-accent-limao" : "bg-border-strong"
+              }`}
+            >
+              <span
+                className={`h-4 w-4 rounded-full bg-surface transition-transform ${
+                  hideValues ? "translate-x-4" : "translate-x-0"
+                }`}
+              />
+            </span>
+          </button>
         </section>
 
         {/* Seletor dos 10 Sabores oficiais do Dindin Bot */}

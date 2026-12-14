@@ -7,7 +7,6 @@ import {
   ChevronUp,
   CreditCard,
   Eye,
-  Landmark,
   Pencil,
   RefreshCw,
   Repeat,
@@ -20,7 +19,6 @@ import {
   CARD_COLORS,
   CATEGORY_FLAVORS,
   formatCompetenciaShort,
-  formatCurrencyBRL,
   formatDayMonth,
   type Category,
   type Competencia,
@@ -34,6 +32,7 @@ import {
 import { CategoryIcon } from "../components/CategoryIcon.tsx";
 import { CurrencyDisplay } from "../components/CurrencyDisplay.tsx";
 import { DindinBot } from "../components/DindinBot.tsx";
+import { EntryCompetenciaField } from "../components/EntryCompetenciaField.tsx";
 import {
   EntryOriginBanner,
   formatEntryOriginTag,
@@ -41,6 +40,12 @@ import {
 import { FloatingDock, type DockTab } from "../components/FloatingDock.tsx";
 import { InvoiceCategoryBreakdown } from "../components/InvoiceCategoryBreakdown.tsx";
 import { OwnerScopeSelector } from "../components/OwnerScopeSelector.tsx";
+import {
+  PrivacyToggleButton,
+  formatDisplayCurrency,
+  formatDisplayPercent,
+  usePrivacyMode,
+} from "../components/PrivacyContext.tsx";
 import { TuboDeSobra } from "../components/TuboDeSobra.tsx";
 
 export interface PanelScreenProps {
@@ -83,13 +88,16 @@ function normalizeCategoryKey(name: string): string {
   return name.trim().toLowerCase();
 }
 
-function getStatusBadge(summary: MonthSummaryResponse): {
+function getStatusBadge(
+  summary: MonthSummaryResponse,
+  hideValues: boolean,
+): {
   label: string;
   className: string;
 } {
   if (summary.status === "exceeded") {
     return {
-      label: `Excedido em ${summary.exceededPercent}%`,
+      label: `Excedido em ${formatDisplayPercent(summary.exceededPercent, hideValues)}`,
       className: "dindin-badge-goiaba",
     };
   }
@@ -100,7 +108,7 @@ function getStatusBadge(summary: MonthSummaryResponse): {
     };
   }
   return {
-    label: `${summary.freePercent}% livre`,
+    label: `${formatDisplayPercent(summary.freePercent, hideValues)} livre`,
     className: "bg-accent-limao-soft text-accent-limao-text",
   };
 }
@@ -139,6 +147,7 @@ export function PanelScreen({
   onResetDemo,
   onBackHome,
 }: PanelScreenProps) {
+  const { hideValues } = usePrivacyMode();
   const [expandedCategoryKeys, setExpandedCategoryKeys] = useState<
     Record<string, boolean>
   >({});
@@ -147,14 +156,14 @@ export function PanelScreen({
   >({});
   const [invoiceCategoryFilterByCard, setInvoiceCategoryFilterByCard] =
     useState<Record<string, string | null>>({});
-  const [isInvoicePaymentsExpanded, setIsInvoicePaymentsExpanded] =
-    useState(false);
   const [categorizingEntry, setCategorizingEntry] = useState<Entry | null>(
     null,
   );
   const [entryDescription, setEntryDescription] = useState<string>("");
   const [restoreOriginal, setRestoreOriginal] = useState(false);
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>("");
+  const [selectedCompetencia, setSelectedCompetencia] =
+    useState<Competencia>(competencia);
   const [rememberRule, setRememberRule] = useState(false);
   const [ignoreInTotals, setIgnoreInTotals] = useState(false);
   const [categorizeError, setCategorizeError] = useState<string | null>(null);
@@ -248,6 +257,7 @@ export function PanelScreen({
     setEntryDescription(entry.description);
     setRestoreOriginal(false);
     setSelectedCategoryId(entry.categoryId ?? "");
+    setSelectedCompetencia(entry.competencia);
     setRememberRule(!isDemo && fromOutros && entry.externalSource != null);
     setIgnoreInTotals(Boolean(entry.isIgnored));
     setCategorizeError(null);
@@ -287,10 +297,14 @@ export function PanelScreen({
     const categoryChanged =
       selectedCategoryId.length > 0 &&
       selectedCategoryId !== (categorizingEntry.categoryId ?? "");
+    const competenciaChanged =
+      categorizingEntry.recurrenceId === null &&
+      selectedCompetencia !== categorizingEntry.competencia;
     const ignoreChanged = ignoreInTotals !== Boolean(categorizingEntry.isIgnored);
 
     if (
       !categoryChanged &&
+      !competenciaChanged &&
       !ignoreChanged &&
       !descriptionChanged &&
       !shouldRestore
@@ -309,6 +323,7 @@ export function PanelScreen({
             ? { description: trimmedDescription }
             : {}),
         ...(categoryChanged ? { categoryId: selectedCategoryId } : {}),
+        ...(competenciaChanged ? { competencia: selectedCompetencia } : {}),
         ...(ignoreChanged ? { isIgnored: ignoreInTotals } : {}),
         ...(!isDemo &&
         categorizingEntry.externalSource != null &&
@@ -379,7 +394,7 @@ export function PanelScreen({
     }
   };
 
-  const statusBadge = summary ? getStatusBadge(summary) : null;
+  const statusBadge = summary ? getStatusBadge(summary, hideValues) : null;
   const memberLabels = summary?.memberLabels ?? {};
   const accountOrigins = summary?.accountOrigins;
   const hasMixedOrigins =
@@ -446,6 +461,8 @@ export function PanelScreen({
         </button>
 
         <div className="flex items-center gap-1.5">
+          <PrivacyToggleButton />
+
           {hasPluggyConnections && onSyncPluggy && (
             <button
               type="button"
@@ -570,35 +587,46 @@ export function PanelScreen({
                     </span>
                     {summary.expenseCents > 0 && (
                       <span className="font-semibold text-ink-muted tabular-nums">
-                        Gastos: {formatCurrencyBRL(summary.expenseCents)}
+                        Gastos:{" "}
+                        {formatDisplayCurrency(summary.expenseCents, hideValues)}
                       </span>
                     )}
                   </>
                 ) : summary.status === "exceeded" ? (
                   <>
                     <span className="font-medium text-ink-muted">
-                      {summary.committedPercent}% usado em{" "}
-                      {summary.categoryBreakdown.length}{" "}
+                      {formatDisplayPercent(
+                        summary.committedPercent,
+                        hideValues,
+                      )}{" "}
+                      usado em {summary.categoryBreakdown.length}{" "}
                       {summary.categoryBreakdown.length === 1
                         ? "categoria"
                         : "categorias"}
                     </span>
                     <span className="font-semibold text-[var(--dindin-error-text)] tabular-nums">
                       Excedido:{" "}
-                      {formatCurrencyBRL(Math.abs(summary.sobraCents))}
+                      {formatDisplayCurrency(
+                        Math.abs(summary.sobraCents),
+                        hideValues,
+                      )}
                     </span>
                   </>
                 ) : (
                   <>
                     <span className="font-medium text-ink-muted">
-                      {summary.committedPercent}% usado em{" "}
-                      {summary.categoryBreakdown.length}{" "}
+                      {formatDisplayPercent(
+                        summary.committedPercent,
+                        hideValues,
+                      )}{" "}
+                      usado em {summary.categoryBreakdown.length}{" "}
                       {summary.categoryBreakdown.length === 1
                         ? "categoria"
                         : "categorias"}
                     </span>
                     <span className="font-semibold text-accent-limao-text tabular-nums">
-                      Livre: {formatCurrencyBRL(summary.sobraCents)}
+                      Livre:{" "}
+                      {formatDisplayCurrency(summary.sobraCents, hideValues)}
                     </span>
                   </>
                 )}
@@ -617,7 +645,7 @@ export function PanelScreen({
                   <Pencil className="h-3.5 w-3.5 text-ink-soft" strokeWidth={2} />
                 </div>
                 <p className="mt-1 font-display text-[19px] font-bold tracking-[-0.02em] text-ink tabular-nums">
-                  {formatCurrencyBRL(summary.incomeCents)}
+                  {formatDisplayCurrency(summary.incomeCents, hideValues)}
                 </p>
                 <p className="mt-0.5 text-[11px] font-medium text-ink-muted">
                   {summary.incomeCount}{" "}
@@ -630,7 +658,7 @@ export function PanelScreen({
                   Você gastou
                 </p>
                 <p className="mt-1 font-display text-[19px] font-bold tracking-[-0.02em] text-ink tabular-nums">
-                  {formatCurrencyBRL(summary.expenseCents)}
+                  {formatDisplayCurrency(summary.expenseCents, hideValues)}
                 </p>
                 <p className="mt-0.5 text-[11px] font-medium text-ink-muted">
                   {summary.expenseCount}{" "}
@@ -723,10 +751,13 @@ export function PanelScreen({
                             <div className="flex shrink-0 items-center gap-2">
                               <div className="text-right">
                                 <p className="text-[14px] font-semibold leading-tight text-ink tabular-nums">
-                                  {formatCurrencyBRL(amountCents)}
+                                  {formatDisplayCurrency(amountCents, hideValues)}
                                 </p>
                                 <p className="mt-0.5 text-[11px] font-medium text-ink-muted tabular-nums">
-                                  {percentOfExpenses}%
+                                  {formatDisplayPercent(
+                                    percentOfExpenses,
+                                    hideValues,
+                                  )}
                                 </p>
                               </div>
                               {isExpanded ? (
@@ -792,7 +823,10 @@ export function PanelScreen({
 
                                       <div className="flex shrink-0 flex-col items-end gap-0.5">
                                         <span className="text-[13px] font-semibold leading-tight text-ink tabular-nums">
-                                          {formatCurrencyBRL(entry.amountCents)}
+                                          {formatDisplayCurrency(
+                                            entry.amountCents,
+                                            hideValues,
+                                          )}
                                         </span>
                                         {onUpdateEntry &&
                                           (isOutros ? (
@@ -854,7 +888,7 @@ export function PanelScreen({
                   <p className="mt-1.5 text-[13px] leading-[1.45] text-ink-muted">
                     {summary.incomeCount === 0
                       ? "Informe sua renda mensal ou toque no botão + para registrar seu primeiro gasto."
-                      : `Sua renda de ${formatCurrencyBRL(summary.incomeCents)} está livre. Toque no botão + para lançar seu primeiro gasto.`}
+                      : `Sua renda de ${formatDisplayCurrency(summary.incomeCents, hideValues)} está livre. Toque no botão + para lançar seu primeiro gasto.`}
                   </p>
 
                   {summary.categories.length > 0 && (
@@ -899,7 +933,10 @@ export function PanelScreen({
                             </span>
                           </span>
                           <span className="tabular-nums">
-                            {formatCurrencyBRL(summary.previousMonthIncomeCents)}
+                            {formatDisplayCurrency(
+                              summary.previousMonthIncomeCents,
+                              hideValues,
+                            )}
                           </span>
                         </button>
                       </div>
@@ -933,136 +970,42 @@ export function PanelScreen({
             {(summary.invoices.length > 0 ||
               (summary.invoicePayments?.totalCents ?? 0) > 0) && (
               <section>
-                <div className="mb-2 flex items-center justify-between">
-                  <h2 className="font-display text-[16px] font-bold tracking-[-0.02em] text-ink">
-                    Faturas do mês
-                  </h2>
-                  {summary.invoices.length > 0 && (
-                    <span className="text-[11px] font-medium text-ink-muted">
-                      Compras fora do total do mês
+                <div className="mb-2 flex items-baseline justify-between gap-2">
+                  <div className="min-w-0">
+                    <h2 className="font-display text-[16px] font-bold tracking-[-0.02em] text-ink">
+                      Faturas do mês
+                    </h2>
+                    {summary.invoices.length > 0 &&
+                      (summary.invoicePayments?.totalCents ?? 0) > 0 && (
+                        <p className="mt-0.5 text-[11px] font-medium text-ink-muted">
+                          Compras fora do total do mês
+                        </p>
+                      )}
+                  </div>
+                  {(summary.invoicePayments?.totalCents ?? 0) > 0 ? (
+                    <span
+                      data-testid="invoice-payments-total"
+                      className="shrink-0 text-[12px] font-semibold text-ink-muted tabular-nums"
+                    >
+                      Total pago:{" "}
+                      <span className="text-ink">
+                        {formatDisplayCurrency(
+                          summary.invoicePayments.totalCents,
+                          hideValues,
+                        )}
+                      </span>
                     </span>
+                  ) : (
+                    summary.invoices.length > 0 && (
+                      <span className="shrink-0 text-[11px] font-medium text-ink-muted">
+                        Compras fora do total do mês
+                      </span>
+                    )
                   )}
                 </div>
 
+                {summary.invoices.length > 0 && (
                 <div className="flex flex-col gap-2">
-                  {summary.invoicePayments &&
-                    summary.invoicePayments.totalCents > 0 && (
-                      <div
-                        data-testid="invoice-payments-total"
-                        className="dindin-card-bordered overflow-hidden rounded-[15px]"
-                      >
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setIsInvoicePaymentsExpanded((prev) => !prev)
-                          }
-                          aria-expanded={isInvoicePaymentsExpanded}
-                          className="flex w-full items-center justify-between px-[14px] py-[12px] text-left"
-                        >
-                          <div className="flex min-w-0 flex-1 items-center gap-3 pr-2">
-                            <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] bg-surface-frost text-ink-muted">
-                              <Landmark className="h-4 w-4" strokeWidth={2} />
-                            </span>
-                            <div className="min-w-0">
-                              <p className="truncate text-[14px] font-semibold leading-tight text-ink">
-                                Total pago em faturas
-                              </p>
-                              <p className="mt-0.5 text-[11px] font-medium text-ink-muted">
-                                {summary.invoicePayments.entries.length}{" "}
-                                {summary.invoicePayments.entries.length === 1
-                                  ? "pagamento"
-                                  : "pagamentos"}{" "}
-                                · já conta em Você gastou
-                              </p>
-                            </div>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-2">
-                            <span className="text-[14px] font-semibold text-ink tabular-nums">
-                              {formatCurrencyBRL(
-                                summary.invoicePayments.totalCents,
-                              )}
-                            </span>
-                            {isInvoicePaymentsExpanded ? (
-                              <ChevronUp
-                                className="h-4 w-4 text-ink-muted"
-                                strokeWidth={2}
-                              />
-                            ) : (
-                              <ChevronDown
-                                className="h-4 w-4 text-ink-muted"
-                                strokeWidth={2}
-                              />
-                            )}
-                          </div>
-                        </button>
-
-                        {isInvoicePaymentsExpanded && (
-                          <div className="border-t border-border bg-ground/60 px-[14px] py-1.5">
-                            <ul className="flex flex-col divide-y divide-border">
-                              {summary.invoicePayments.entries.map((entry) => {
-                                const ownerLabel = showOwnerBadge
-                                  ? memberLabels[entry.userId]
-                                  : undefined;
-                                const originTag = formatEntryOriginTag(
-                                  entry,
-                                  accountOrigins,
-                                  { showManual: hasMixedOrigins },
-                                );
-                                const metaParts = [
-                                  formatDayMonth(entry.occurredOn),
-                                  originTag,
-                                ].filter(Boolean);
-                                const rowInner = (
-                                  <>
-                                    <div className="min-w-0 flex-1 pr-2 text-left">
-                                      <div className="flex items-center gap-1.5">
-                                        <span className="truncate text-[13px] font-medium text-ink">
-                                          {entry.description}
-                                        </span>
-                                        {ownerLabel && (
-                                          <span className="inline-flex shrink-0 items-center rounded-full bg-surface-frost px-2 py-0.5 text-[10px] font-semibold text-ink-muted">
-                                            {ownerLabel}
-                                          </span>
-                                        )}
-                                      </div>
-                                      <p className="mt-0.5 text-[11px] font-medium text-ink-muted">
-                                        {metaParts.join(" · ")}
-                                      </p>
-                                    </div>
-                                    <span className="shrink-0 text-[13px] font-semibold text-ink tabular-nums">
-                                      {formatCurrencyBRL(entry.amountCents)}
-                                    </span>
-                                  </>
-                                );
-                                return (
-                                  <li
-                                    key={entry.id}
-                                    data-testid="invoice-payment-row"
-                                  >
-                                    {onUpdateEntry ? (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          openCategorizeSheet(entry, false)
-                                        }
-                                        className="flex w-full items-center justify-between gap-2 py-2.5 transition-opacity hover:opacity-80"
-                                      >
-                                        {rowInner}
-                                      </button>
-                                    ) : (
-                                      <div className="flex items-center justify-between gap-2 py-2.5">
-                                        {rowInner}
-                                      </div>
-                                    )}
-                                  </li>
-                                );
-                              })}
-                            </ul>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
                   {summary.invoices.map((invoice) => {
                     const isExpanded = Boolean(
                       expandedCardIds[invoice.card.id],
@@ -1102,7 +1045,10 @@ export function PanelScreen({
 
                           <div className="flex shrink-0 items-center gap-2">
                             <span className="text-[14px] font-semibold text-ink tabular-nums">
-                              {formatCurrencyBRL(invoice.totalCents)}
+                              {formatDisplayCurrency(
+                                invoice.totalCents,
+                                hideValues,
+                              )}
                             </span>
                             {isExpanded ? (
                               <ChevronUp
@@ -1203,7 +1149,10 @@ export function PanelScreen({
                                         </div>
                                         <div className="flex shrink-0 flex-col items-end gap-1">
                                           <span className="font-semibold text-ink tabular-nums">
-                                            {formatCurrencyBRL(entry.amountCents)}
+                                            {formatDisplayCurrency(
+                                              entry.amountCents,
+                                              hideValues,
+                                            )}
                                           </span>
                                           {canCategorize && isOutrosItem && (
                                             <span className="inline-flex items-center gap-1 rounded-full bg-accent-limao-soft px-2 py-0.5 text-[10px] font-semibold text-accent-limao-text">
@@ -1253,6 +1202,7 @@ export function PanelScreen({
                     );
                   })}
                 </div>
+                )}
               </section>
             )}
           </>
@@ -1308,7 +1258,11 @@ export function PanelScreen({
                     cardNameById.get(categorizingEntry.cardId)
                       ? ` · ${cardNameById.get(categorizingEntry.cardId)}`
                       : ""}{" "}
-                    · {formatCurrencyBRL(categorizingEntry.amountCents)}
+                    ·{" "}
+                    {formatDisplayCurrency(
+                      categorizingEntry.amountCents,
+                      hideValues,
+                    )}
                   </p>
                 </div>
                 <button
@@ -1447,6 +1401,19 @@ export function PanelScreen({
                     })}
                   </div>
                 </div>
+
+                {categorizingEntry.recurrenceId === null && (
+                  <EntryCompetenciaField
+                    value={selectedCompetencia}
+                    originalCompetencia={categorizingEntry.competencia}
+                    occurredOn={categorizingEntry.occurredOn}
+                    referenceDate={referenceDate}
+                    onChange={(next) => {
+                      setSelectedCompetencia(next);
+                      setCategorizeError(null);
+                    }}
+                  />
+                )}
 
                 {!isDemo && categorizingEntry.externalSource != null && (
                   <label className="dindin-card-frost flex cursor-pointer items-center gap-2.5 rounded-[14px] px-3.5 py-2.5 text-[13px] font-medium text-ink">

@@ -2,6 +2,7 @@ import type {
   CategoryFlavorId,
   SummaryTubeSegment,
 } from "../../shared/index.ts";
+import { usePrivacyMode } from "./PrivacyContext.tsx";
 
 export interface TuboSegment {
   id: string;
@@ -15,6 +16,7 @@ export interface TuboDeSobraProps {
   incomeCents?: number;
   size?: "preview" | "panel";
   className?: string;
+  masked?: boolean;
 }
 
 interface ComputedSegment {
@@ -118,12 +120,16 @@ export function TuboDeSobra({
   incomeCents = 0,
   size = "panel",
   className = "",
+  masked,
 }: TuboDeSobraProps) {
+  const { hideValues } = usePrivacyMode();
+  const isMasked = masked ?? hideValues;
   const computed = resolveTubeSegments(segments, incomeCents);
   const heightClass = size === "preview" ? "h-[18px]" : "h-6";
 
-  const ariaSummary =
-    computed.length > 0
+  const ariaSummary = isMasked
+    ? "Tubo de Sobra (valores ocultos)"
+    : computed.length > 0
       ? `Tubo de Sobra: ${computed.map((s) => `${s.label} ${s.percent}%`).join(", ")}`
       : "Tubo de Sobra vazio";
 

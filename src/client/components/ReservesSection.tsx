@@ -14,7 +14,6 @@ import { useState, type FormEvent } from "react";
 import {
   CATEGORY_FLAVORS,
   CATEGORY_FLAVOR_IDS,
-  formatCurrencyBRL,
   type CategoryFlavorId,
   type CreateReserveRequest,
   type MonthOwnerScope,
@@ -24,6 +23,11 @@ import {
   type UpdateReserveRequest,
 } from "../../shared/index.ts";
 import { CurrencyDisplay } from "./CurrencyDisplay.tsx";
+import {
+  MASKED_PERCENT,
+  formatDisplayCurrency,
+  usePrivacyMode,
+} from "./PrivacyContext.tsx";
 
 export interface ReservesSectionProps {
   reservesSummary: ReservesListResponse | null;
@@ -107,6 +111,7 @@ export function ReservesSection({
   onUpdateReserve,
   onDeleteReserve,
 }: ReservesSectionProps) {
+  const { hideValues } = usePrivacyMode();
   const [showHidden, setShowHidden] = useState(false);
   const [modal, setModal] = useState<ReserveModalState>({ kind: "closed" });
   const [formName, setFormName] = useState("");
@@ -379,7 +384,7 @@ export function ReservesSection({
                       </div>
 
                       <span className="shrink-0 text-[13px] font-semibold text-ink tabular-nums">
-                        {formatCurrencyBRL(reserve.balanceCents)}
+                        {formatDisplayCurrency(reserve.balanceCents, hideValues)}
                       </span>
                     </div>
 
@@ -398,11 +403,18 @@ export function ReservesSection({
                         </div>
                         <div className="mt-1 flex items-center justify-between text-[10px] font-medium text-ink-soft tabular-nums">
                           <span>
-                            {goalReached
-                              ? "Meta atingida"
-                              : `${goalPercent}% da meta`}
+                            {hideValues
+                              ? `${MASKED_PERCENT} da meta`
+                              : goalReached
+                                ? "Meta atingida"
+                                : `${goalPercent}% da meta`}
                           </span>
-                          <span>{formatCurrencyBRL(reserve.goalCents)}</span>
+                          <span>
+                            {formatDisplayCurrency(
+                              reserve.goalCents,
+                              hideValues,
+                            )}
+                          </span>
                         </div>
                       </div>
                     )}
@@ -451,7 +463,7 @@ export function ReservesSection({
                         {reserve.customName || reserve.name}
                       </span>
                       <span className="shrink-0 font-semibold tabular-nums">
-                        {formatCurrencyBRL(reserve.balanceCents)}
+                        {formatDisplayCurrency(reserve.balanceCents, hideValues)}
                       </span>
                     </button>
                   </li>

@@ -15,6 +15,12 @@ import {
 import { CurrencyDisplay } from "../components/CurrencyDisplay.tsx";
 import { DindinBot } from "../components/DindinBot.tsx";
 import { FloatingDock, type DockTab } from "../components/FloatingDock.tsx";
+import {
+  MASKED_CURRENCY,
+  PrivacyToggleButton,
+  formatDisplayCurrency,
+  usePrivacyMode,
+} from "../components/PrivacyContext.tsx";
 import { ReviewSheet } from "../components/ReviewSheet.tsx";
 
 export interface TodayScreenProps {
@@ -42,7 +48,15 @@ function formatCompetenciaEnd(competencia: Competencia): string {
   return `${String(lastDayOfCompetencia(competencia)).padStart(2, "0")}/${month}`;
 }
 
-function ToReviewItem({ entry, onOpen }: { entry: Entry; onOpen: () => void }) {
+function ToReviewItem({
+  entry,
+  hideValues,
+  onOpen,
+}: {
+  entry: Entry;
+  hideValues: boolean;
+  onOpen: () => void;
+}) {
   const isIncome = entry.kind === "income";
   const Icon = isIncome ? ArrowDownLeft : ArrowUpRight;
   return (
@@ -65,10 +79,11 @@ function ToReviewItem({ entry, onOpen }: { entry: Entry; onOpen: () => void }) {
         </span>
       </span>
       <span
-        className={`shrink-0 text-[14px] font-semibold ${isIncome ? "text-accent-limao-text" : "text-ink"}`}
+        className={`shrink-0 text-[14px] font-semibold tabular-nums ${isIncome ? "text-accent-limao-text" : "text-ink"}`}
       >
-        {isIncome ? "+" : "−"}
-        {formatCurrencyBRL(entry.amountCents)}
+        {hideValues
+          ? MASKED_CURRENCY
+          : `${isIncome ? "+" : "−"}${formatCurrencyBRL(entry.amountCents)}`}
       </span>
       </button>
     </li>
@@ -95,6 +110,7 @@ export function TodayScreen({
   categories,
   onReviewEntry,
 }: TodayScreenProps) {
+  const { hideValues } = usePrivacyMode();
   const [reviewing, setReviewing] = useState<Entry | null>(null);
   const sobra = today?.sobra ?? null;
   const hiddenCount = today ? today.toReviewTotal - today.toReview.length : 0;
@@ -113,6 +129,8 @@ export function TodayScreen({
             dindin
           </span>
         </button>
+
+        <PrivacyToggleButton />
       </header>
 
       <section
@@ -160,7 +178,7 @@ export function TodayScreen({
                     <CurrencyDisplay cents={sobra.sobraCents} className="text-[34px] leading-[1.08]" />
                   </div>
                   <p className="mt-1 text-[13px] font-medium text-ink-muted">
-                    {formatCurrencyBRL(sobra.dailyAllowanceCents)}/dia até{" "}
+                    {formatDisplayCurrency(sobra.dailyAllowanceCents, hideValues)}/dia até{" "}
                     {formatCompetenciaEnd(sobra.competencia)}
                   </p>
                 </>
@@ -168,7 +186,8 @@ export function TodayScreen({
                 <p className="mt-1 text-[18px] font-bold text-ink">Nada sobrando no mês</p>
               ) : (
                 <p className="mt-1 text-[18px] font-bold text-ink">
-                  Mês no vermelho em {formatCurrencyBRL(Math.abs(sobra.sobraCents))}
+                  Mês no vermelho em{" "}
+                  {formatDisplayCurrency(Math.abs(sobra.sobraCents), hideValues)}
                 </p>
               )}
               <button
@@ -197,6 +216,7 @@ export function TodayScreen({
                       <ToReviewItem
                         key={entry.id}
                         entry={entry}
+                        hideValues={hideValues}
                         onOpen={() => setReviewing(entry)}
                       />
                     ))}

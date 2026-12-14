@@ -2,7 +2,6 @@ import { AlertCircle, Check, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import {
   CATEGORY_FLAVORS,
-  formatCurrencyBRL,
   formatDayMonth,
   RULE_PATTERN_MAX_LENGTH,
   type Category,
@@ -11,6 +10,10 @@ import {
   type UpdateEntryRequest,
 } from "../../shared/index.ts";
 import { CategoryIcon } from "./CategoryIcon.tsx";
+import {
+  formatDisplayCurrency,
+  usePrivacyMode,
+} from "./PrivacyContext.tsx";
 
 export interface ReviewSheetProps {
   entry: Entry;
@@ -33,6 +36,7 @@ export function ReviewSheet({
   onClose,
   onSubmit,
 }: ReviewSheetProps) {
+  const { hideValues } = usePrivacyMode();
   const isExpense = entry.kind === "expense";
   const bankText = (entry.originalDescription ?? entry.description).trim();
   const [categoryId, setCategoryId] = useState(entry.categoryId ?? "");
@@ -91,7 +95,8 @@ export function ReviewSheet({
               {isExpense ? "Revisar gasto" : "Revisar ganho"}
             </h2>
             <p className="mt-0.5 text-[12px] font-semibold text-ink-muted tabular-nums">
-              {formatDayMonth(entry.occurredOn)} · {formatCurrencyBRL(entry.amountCents)}
+              {formatDayMonth(entry.occurredOn)} ·{" "}
+              {formatDisplayCurrency(entry.amountCents, hideValues)}
             </p>
             <p className="mt-0.5 truncate text-[11px] text-ink-muted">Extrato: {bankText}</p>
           </div>

@@ -1,10 +1,14 @@
 import {
   CATEGORY_FLAVORS,
-  formatCurrencyBRL,
   type CategoryBreakdownItem,
   type ThemeMode,
 } from "../../shared/index.ts";
 import { CategoryIcon } from "./CategoryIcon.tsx";
+import {
+  formatDisplayCurrency,
+  formatDisplayPercent,
+  usePrivacyMode,
+} from "./PrivacyContext.tsx";
 
 export interface InvoiceCategoryBreakdownProps {
   breakdown: readonly CategoryBreakdownItem[];
@@ -30,6 +34,8 @@ export function InvoiceCategoryBreakdown({
   selectedCategoryKey,
   onSelectCategoryKey,
 }: InvoiceCategoryBreakdownProps) {
+  const { hideValues } = usePrivacyMode();
+
   if (breakdown.length === 0 || totalCents <= 0) {
     return null;
   }
@@ -122,12 +128,12 @@ export function InvoiceCategoryBreakdown({
                   {item.category.name}
                 </span>
                 <span className="shrink-0 text-[11px] font-medium text-ink-soft tabular-nums">
-                  {item.percentOfExpenses}%
+                  {formatDisplayPercent(item.percentOfExpenses, hideValues)}
                 </span>
               </div>
 
               <span className="shrink-0 font-semibold text-ink tabular-nums">
-                {formatCurrencyBRL(item.amountCents)}
+                {formatDisplayCurrency(item.amountCents, hideValues)}
               </span>
             </button>
           );
