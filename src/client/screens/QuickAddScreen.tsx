@@ -10,7 +10,6 @@ import { useEffect, useState, type KeyboardEvent } from "react";
 import {
   CARD_COLORS,
   CATEGORY_FLAVORS,
-  formatCurrencyBRL,
   type Card,
   type Category,
   type CreateEntryRequest,
@@ -19,6 +18,10 @@ import {
 } from "../../shared/index.ts";
 import { CategoryIcon } from "../components/CategoryIcon.tsx";
 import { CurrencyDisplay } from "../components/CurrencyDisplay.tsx";
+import {
+  formatDisplayCurrency,
+  usePrivacyMode,
+} from "../components/PrivacyContext.tsx";
 
 export interface QuickAddScreenProps {
   categories: readonly Category[];
@@ -83,6 +86,7 @@ export function QuickAddScreen({
   onBack,
   onSubmit,
 }: QuickAddScreenProps) {
+  const { hideValues } = usePrivacyMode();
   const todayIso = toIsoDateUTC(referenceDate ?? new Date());
 
   const [kind, setKind] = useState<EntryKind>("expense");
@@ -269,6 +273,7 @@ export function QuickAddScreen({
           <CurrencyDisplay
             cents={amountCents}
             testId="quick-add-amount"
+            masked={false}
             className="text-[52px] leading-none tracking-[-0.04em]"
           />
           <span
@@ -287,7 +292,8 @@ export function QuickAddScreen({
           }`}
         >
           <span>
-            Sobra após lançar: {formatCurrencyBRL(projectedSobraCents)}
+            Sobra após lançar:{" "}
+            {formatDisplayCurrency(projectedSobraCents, hideValues)}
           </span>
         </div>
       </section>

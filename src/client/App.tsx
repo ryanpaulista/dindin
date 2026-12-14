@@ -49,6 +49,10 @@ import type { DockTab } from "./components/FloatingDock.tsx";
 import { OpenFinanceManager } from "./components/OpenFinanceManager.tsx";
 import { PreferencesSheet } from "./components/PreferencesSheet.tsx";
 import {
+  HIDE_VALUES_STORAGE_KEY,
+  PrivacyProvider,
+} from "./components/PrivacyContext.tsx";
+import {
   addDemoEntry,
   copyPreviousDemoIncome,
   countDemoEntriesByCard,
@@ -145,6 +149,14 @@ function readInitialMascotFlavor(storage: Storage | null): MascotFlavorId {
   return "limao";
 }
 
+function readInitialHideValues(storage: Storage | null): boolean {
+  try {
+    return storage?.getItem(HIDE_VALUES_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
 function applyThemeToDocument(theme: ThemeMode): void {
   if (typeof document === "undefined") {
     return;
@@ -202,6 +214,9 @@ export function App({
 
   const [activeFlavor, setActiveFlavor] = useState<MascotFlavorId>(() =>
     readInitialMascotFlavor(resolvedStorage),
+  );
+  const [hideValues, setHideValues] = useState<boolean>(() =>
+    readInitialHideValues(resolvedStorage),
   );
   const [screen, setScreen] = useState<AppScreen>({ kind: "home" });
   const [demoState, setDemoState] = useState<DemoState | null>(null);
@@ -301,6 +316,17 @@ export function App({
       // Ignora falha de escrita em storage restrito.
     }
   }, [activeFlavor, resolvedStorage]);
+
+  useEffect(() => {
+    try {
+      resolvedStorage?.setItem(
+        HIDE_VALUES_STORAGE_KEY,
+        hideValues ? "true" : "false",
+      );
+    } catch {
+      // Ignora falha de escrita em storage restrito.
+    }
+  }, [hideValues, resolvedStorage]);
 
   const clearAuthenticatedState = useCallback(
     (options?: { resetFlavor?: boolean }) => {
@@ -1563,6 +1589,7 @@ export function App({
     />
   );
 
+  const content = (() => {
   if (account && accessToken && screen.kind === "quick-add") {
     const activeCategories = account.categories;
     const ownSummaryCards = (monthSummary?.cards ?? []).filter(
@@ -2152,5 +2179,12 @@ export function App({
         />
       )}
     </AppShell>
+  );
+  })();
+
+  return (
+    <PrivacyProvider hideValues={hideValues} onChange={setHideValues}>
+      {content}
+    </PrivacyProvider>
   );
 }
