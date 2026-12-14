@@ -54,6 +54,7 @@ import {
   usePrivacyMode,
 } from "../components/PrivacyContext.tsx";
 import { TuboDeSobra } from "../components/TuboDeSobra.tsx";
+import { UpcomingInstallmentsSection } from "../components/UpcomingInstallmentsSection.tsx";
 
 export interface PanelScreenProps {
   /** Total de Lançamentos a revisar, para o contador da aba Hoje (#29). */
@@ -1015,6 +1016,16 @@ export function PanelScreen({
                                             <span className="truncate text-[13px] font-medium text-ink">
                                               {entry.description}
                                             </span>
+                                            {entry.installmentNumber != null &&
+                                              entry.totalInstallments != null && (
+                                                <span
+                                                  data-testid="installment-badge"
+                                                  className="shrink-0 rounded-full bg-surface-frost px-2 py-0.5 text-[10px] font-semibold text-ink-muted tabular-nums"
+                                                >
+                                                  {entry.installmentNumber}/
+                                                  {entry.totalInstallments}
+                                                </span>
+                                              )}
                                             {isSplit && (
                                               <span className="shrink-0 rounded-full bg-surface-frost px-2 py-0.5 text-[10px] font-semibold text-ink-muted">
                                                 Dividido
@@ -1185,43 +1196,47 @@ export function PanelScreen({
               )}
             </section>
 
-            {/* Faturas do mês (expansível sem dupla contagem) */}
+            {/* Faturas do mês e Próximas faturas (parcelas previstas) */}
             {(summary.invoices.length > 0 ||
-              (summary.invoicePayments?.totalCents ?? 0) > 0) && (
+              (summary.invoicePayments?.totalCents ?? 0) > 0 ||
+              (summary.upcomingInstallments?.length ?? 0) > 0) && (
               <section>
-                <div className="mb-2 flex items-baseline justify-between gap-2">
-                  <div className="min-w-0">
-                    <h2 className="font-display text-[16px] font-bold tracking-[-0.02em] text-ink">
-                      Faturas do mês
-                    </h2>
-                    {summary.invoices.length > 0 &&
-                      (summary.invoicePayments?.totalCents ?? 0) > 0 && (
-                        <p className="mt-0.5 text-[11px] font-medium text-ink-muted">
-                          Compras fora do total do mês
-                        </p>
-                      )}
-                  </div>
-                  {(summary.invoicePayments?.totalCents ?? 0) > 0 ? (
-                    <span
-                      data-testid="invoice-payments-total"
-                      className="shrink-0 text-[12px] font-semibold text-ink-muted tabular-nums"
-                    >
-                      Total pago:{" "}
-                      <span className="text-ink">
-                        {formatDisplayCurrency(
-                          summary.invoicePayments.totalCents,
-                          hideValues,
+                {(summary.invoices.length > 0 ||
+                  (summary.invoicePayments?.totalCents ?? 0) > 0) && (
+                  <div className="mb-2 flex items-baseline justify-between gap-2">
+                    <div className="min-w-0">
+                      <h2 className="font-display text-[16px] font-bold tracking-[-0.02em] text-ink">
+                        Faturas do mês
+                      </h2>
+                      {summary.invoices.length > 0 &&
+                        (summary.invoicePayments?.totalCents ?? 0) > 0 && (
+                          <p className="mt-0.5 text-[11px] font-medium text-ink-muted">
+                            Compras fora do total do mês
+                          </p>
                         )}
+                    </div>
+                    {(summary.invoicePayments?.totalCents ?? 0) > 0 ? (
+                      <span
+                        data-testid="invoice-payments-total"
+                        className="shrink-0 text-[12px] font-semibold text-ink-muted tabular-nums"
+                      >
+                        Total pago:{" "}
+                        <span className="text-ink">
+                          {formatDisplayCurrency(
+                            summary.invoicePayments.totalCents,
+                            hideValues,
+                          )}
+                        </span>
                       </span>
-                    </span>
-                  ) : (
-                    summary.invoices.length > 0 && (
-                      <span className="shrink-0 text-[11px] font-medium text-ink-muted">
-                        Compras fora do total do mês
-                      </span>
-                    )
-                  )}
-                </div>
+                    ) : (
+                      summary.invoices.length > 0 && (
+                        <span className="shrink-0 text-[11px] font-medium text-ink-muted">
+                          Compras fora do total do mês
+                        </span>
+                      )
+                    )}
+                  </div>
+                )}
 
                 {summary.invoices.length > 0 && (
                 <div className="flex flex-col gap-2">
@@ -1422,6 +1437,16 @@ export function PanelScreen({
                                             <span className="truncate font-medium text-ink">
                                               {entry.description}
                                             </span>
+                                            {entry.installmentNumber != null &&
+                                              entry.totalInstallments != null && (
+                                                <span
+                                                  data-testid="installment-badge"
+                                                  className="shrink-0 rounded-full bg-surface-frost px-2 py-0.5 text-[10px] font-semibold text-ink-muted tabular-nums"
+                                                >
+                                                  {entry.installmentNumber}/
+                                                  {entry.totalInstallments}
+                                                </span>
+                                              )}
                                             {isSplit && (
                                               <span className="shrink-0 rounded-full bg-surface-frost px-2 py-0.5 text-[10px] font-semibold text-ink-muted">
                                                 Dividido
@@ -1497,6 +1522,21 @@ export function PanelScreen({
                     );
                   })}
                 </div>
+                )}
+
+                {(summary.upcomingInstallments?.length ?? 0) > 0 && (
+                  <UpcomingInstallmentsSection
+                    months={summary.upcomingInstallments}
+                    competencia={competencia}
+                    theme={theme}
+                    referenceDate={referenceDate}
+                    className={
+                      summary.invoices.length > 0 ||
+                      (summary.invoicePayments?.totalCents ?? 0) > 0
+                        ? "mt-4"
+                        : ""
+                    }
+                  />
                 )}
               </section>
             )}
