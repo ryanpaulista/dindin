@@ -1454,9 +1454,6 @@ export async function syncPluggyConnection(
           const overridePatch: UpdateEntryStoragePatch = {};
           if (existing.pluggyBillId == null && pluggyBillId !== null) {
             overridePatch.pluggyBillId = pluggyBillId;
-            if (competencia !== existing.competencia) {
-              overridePatch.competencia = competencia;
-            }
           }
           if (existing.originalDescription == null) {
             overridePatch.originalDescription = rawBankDescription;

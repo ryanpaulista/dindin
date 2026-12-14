@@ -786,11 +786,22 @@ export function updateDemoEntry(
     }
   }
 
+  if (
+    parsed.competencia !== undefined &&
+    parsed.competencia !== existing.competencia &&
+    existing.recurrenceId !== null
+  ) {
+    throw new Error("Lançamentos fixos não podem ser transferidos de mês.");
+  }
+
   const nextOccurredOn = parsed.occurredOn ?? existing.occurredOn;
   const nextCompetencia = (
-    parsed.occurredOn
-      ? parsed.occurredOn.slice(0, 7)
-      : existing.competencia
+    parsed.competencia !== undefined
+      ? parsed.competencia
+      : parsed.occurredOn !== undefined &&
+          parsed.occurredOn !== existing.occurredOn
+        ? parsed.occurredOn.slice(0, 7)
+        : existing.competencia
   ) as Competencia;
 
   let nextDescription = existing.description;

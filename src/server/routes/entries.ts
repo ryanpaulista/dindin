@@ -209,9 +209,35 @@ export function createEntriesRoutes(): Hono<AppBindings> {
       patch.amountCents = input.amountCents;
     }
 
+    if (
+      input.competencia !== undefined &&
+      input.competencia !== existing.competencia &&
+      existing.recurrenceId !== null
+    ) {
+      return c.json(
+        errorResponse(
+          "VALIDATION_ERROR",
+          "Lançamentos fixos não podem ser transferidos de mês.",
+        ),
+        400,
+      );
+    }
+
     if (input.occurredOn !== undefined) {
       patch.occurredOn = input.occurredOn;
-      patch.competencia = input.occurredOn.slice(0, 7) as Competencia;
+      if (
+        input.competencia === undefined &&
+        input.occurredOn !== existing.occurredOn
+      ) {
+        patch.competencia = input.occurredOn.slice(0, 7) as Competencia;
+      }
+    }
+
+    if (
+      input.competencia !== undefined &&
+      input.competencia !== existing.competencia
+    ) {
+      patch.competencia = input.competencia;
     }
 
     let resolvedCategoryName: string | undefined;

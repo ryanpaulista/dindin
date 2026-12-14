@@ -513,6 +513,7 @@ export const updateEntryRequestSchema = z
   .object({
     amountCents: amountCentsSchema.optional(),
     occurredOn: isoDateSchema.optional(),
+    competencia: competenciaSchema.optional(),
     categoryId: z.string().min(1).nullable().optional(),
     cardId: z.string().min(1).nullable().optional(),
     description: z
@@ -538,6 +539,7 @@ export const updateEntryRequestSchema = z
     (data) =>
       data.amountCents !== undefined ||
       data.occurredOn !== undefined ||
+      data.competencia !== undefined ||
       data.categoryId !== undefined ||
       data.cardId !== undefined ||
       data.description !== undefined ||

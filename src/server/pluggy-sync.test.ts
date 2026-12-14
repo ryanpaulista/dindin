@@ -1881,4 +1881,119 @@ describe("Seam 1 · Motor de Sincronização Pluggy, Regras, Webhook e Cron (#18
     );
   });
 
+  it("transferência manual de competência em lançamento Pluggy ativa manualOverride e não é sobrescrita quando pluggyBillId chega em sync posterior", async () => {
+    const { app, pluggyAdapter } = setupSyncTestHarness();
+    await createRyanConnection(app);
+
+    // 1. Primeira sync: compra no cartão ainda sem billId (cai em 2026-12 ou 2027-01)
+    pluggyAdapter.seedBills("acc-ryan-credit", [
+      {
+        id: "bill-dec-2026",
+        dueDate: "2026-12-10T00:00:00.000Z",
+        totalAmount: 100,
+      },
+    ]);
+    pluggyAdapter.seedTransactions("acc-ryan-credit", [
+      {
+        id: "tx-late-bill-1",
+        accountId: "acc-ryan-credit",
+        date: "2026-12-12T10:00:00.000Z",
+        description: "Restaurante Especial",
+        amount: 180.0,
+        type: "DEBIT",
+        creditCardMetadata: { billId: null },
+      },
+    ]);
+
+    const firstSync = await app.request("/api/pluggy/sync", {
+      method: "POST",
+      headers: { Authorization: "Bearer token-ryan" },
+    });
+    expect(firstSync.status).toBe(200);
+
+    const decBefore = (await (
+      await app.request("/api/months/2026-12", {
+        headers: { Authorization: "Bearer token-ryan" },
+      })
+    ).json()) as MonthSummaryResponse;
+    const syncedEntry = decBefore.invoices[0]?.items.find(
+      (i) => i.entry.externalId === "tx-late-bill-1",
+    )?.entry;
+    expect(syncedEntry).toBeDefined();
+    expect(syncedEntry?.competencia).toBe("2026-12");
+    expect(syncedEntry?.pluggyBillId ?? null).toBeNull();
+
+    // 2. Usuário transfere manualmente para 2027-02
+    const patchRes = await app.request(`/api/entries/${syncedEntry!.id}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: "Bearer token-ryan",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ competencia: "2027-02" }),
+    });
+    expect(patchRes.status).toBe(200);
+    const patched = ((await patchRes.json()) as { entry: Entry }).entry;
+    expect(patched.competencia).toBe("2027-02");
+    expect(patched.occurredOn).toBe("2026-12-12");
+    expect(patched.manualOverride).toBe(true);
+    expect(patched.reviewedAt).toBeTruthy();
+
+    // 3. Segunda sync: Pluggy fecha a fatura de 2027-01 e atribui billId = "bill-jan-2027"
+    pluggyAdapter.seedBills("acc-ryan-credit", [
+      {
+        id: "bill-dec-2026",
+        dueDate: "2026-12-10T00:00:00.000Z",
+        totalAmount: 100,
+      },
+      {
+        id: "bill-jan-2027",
+        dueDate: "2027-01-10T00:00:00.000Z",
+        totalAmount: 180,
+      },
+    ]);
+    pluggyAdapter.seedTransactions("acc-ryan-credit", [
+      {
+        id: "tx-late-bill-1",
+        accountId: "acc-ryan-credit",
+        date: "2026-12-12T10:00:00.000Z",
+        description: "Restaurante Especial",
+        amount: 180.0,
+        type: "DEBIT",
+        creditCardMetadata: { billId: "bill-jan-2027" },
+      },
+    ]);
+
+    const secondSync = await app.request("/api/pluggy/sync", {
+      method: "POST",
+      headers: { Authorization: "Bearer token-ryan" },
+    });
+    expect(secondSync.status).toBe(200);
+
+    // 4. Competência definida manualmente (2027-02) é preservada intacta
+    const febAfter = (await (
+      await app.request("/api/months/2027-02", {
+        headers: { Authorization: "Bearer token-ryan" },
+      })
+    ).json()) as MonthSummaryResponse;
+    const preserved = febAfter.invoices[0]?.items.find(
+      (i) => i.entry.externalId === "tx-late-bill-1",
+    )?.entry;
+    expect(preserved).toBeDefined();
+    expect(preserved?.competencia).toBe("2027-02");
+    expect(preserved?.occurredOn).toBe("2026-12-12");
+    expect(preserved?.pluggyBillId).toBe("bill-jan-2027");
+
+    const janAfter = (await (
+      await app.request("/api/months/2027-01", {
+        headers: { Authorization: "Bearer token-ryan" },
+      })
+    ).json()) as MonthSummaryResponse;
+    expect(
+      janAfter.invoices[0]?.items.find(
+        (i) => i.entry.externalId === "tx-late-bill-1",
+      ),
+    ).toBeUndefined();
+  });
+
 });
